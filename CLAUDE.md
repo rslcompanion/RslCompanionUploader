@@ -361,11 +361,15 @@ session.
 same as export — the accounts grid's action buttons disable while either is in flight, since a click
 landing mid-scan or mid-apply would race the process attach the scan already owns.
 
-**`ExportAccountAsync` validates before uploading, not just on the calibration path.** The same
-"parseable id, non-empty name" bar used for calibration is applied to every extracted profile right
-before it's sent to RSL Companion — a bad read can slip through fine on a `Update user data` click
-even when calibration itself reported success earlier in the session. A failing check logs and returns
-without calling `UploadConsolidatedAsync`.
+**`ExportAccountAsync` validates before uploading, not just on the calibration path.** Every
+extracted profile must carry a parseable account id before it is sent to RSL Companion. A failing
+check logs and returns without calling `UploadConsolidatedAsync`. **The name is not part of that check
+(schema 51)**, and must not go back in. A new player has no nickname until they pick one: the game
+stores a null and draws "Player <id>" instead. Requiring a name refused every brand-new account
+(2026-11-30). The engine now sends that same "Player <id>" label (`AccountInfo.NameIsDefault`). The
+misreads that matter are still refused by the engine: an empty roster or an all-zero inventory.
+Calibration keeps the stricter bar and rejects the stand-in, because a catalog entry is trusted
+forever, so a new account on an uncovered build cannot set that build up by itself.
 
 File-based JSON import (`resources` / `champions`) used to live here but was moved to the
 rslcompanion.com metadata tooling — do not reintroduce it in this app.

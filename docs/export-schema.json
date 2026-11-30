@@ -3,7 +3,7 @@
   "$id": "https://github.com/rslcompanion/RslCompanionUploader/blob/main/docs/export-schema.json",
   "title": "RSL Companion consolidated account export",
   "description": "Payload POSTed to {ApiBaseUrl}/api/sync/consolidated/raw. One complete snapshot of one game account; a full replace, not a delta. Self-identifying: the server routes by the in-game accountId it carries. Since schema 13 this is the ONLY payload the uploader sends — the separate clan export was withdrawn. Human-readable contract and changelog: export-schema.md (keep both in sync, same commit).",
-  "schemaVersion": 50,
+  "schemaVersion": 51,
   "x-uploaderVersion": "1.44.0",
   "x-lastUpdated": "2026-11-07",
   "x-relatedCatalogs": {
@@ -63,7 +63,7 @@
       "required": ["name", "level", "accountId"],
       "additionalProperties": true,
       "properties": {
-        "name": { "type": "string" },
+        "name": { "type": "string", "minLength": 1, "description": "The in-game nickname. SCHEMA 51: an account with no nickname yet (a new player before choosing one; the game stores none) carries the label the game draws in its place, \"Player <accountId>\", e.g. \"Player 165790225\". The next upload after the player picks a name carries that name. Earlier uploaders refused to upload such an account at all." },
         "level": { "type": "integer" },
         "accountId": { "type": "string", "description": "Duplicate of the top-level accountId; always equal." },
         "arenaPoints": { "type": "integer" },

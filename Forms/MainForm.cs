@@ -906,7 +906,7 @@ public sealed class MainForm : Form
         {
             case Engine.AccountDiscoveryStatus.Found when GameUserId(result.AccountId) is int uid:
                 _liveUserId = uid;
-                _liveName = string.IsNullOrWhiteSpace(result.Name) ? $"Account {uid}" : result.Name;
+                _liveName = string.IsNullOrWhiteSpace(result.Name) ? $"Player {uid}" : result.Name;
                 ReconcileLiveAccount();
                 ApplyGameState(GameState.Connected);
                 break;
@@ -2435,7 +2435,11 @@ public sealed class MainForm : Form
             // extraction looks like an empty or garbage account, not a crash. RSL Companion can't
             // tell "this account really has nothing" from "this reading is wrong", so catch it here
             // rather than shipping it.
-            if (GameUserId(profile.AccountId) is not int || string.IsNullOrWhiteSpace(profile.AccountName))
+            // The name is not part of this check: a brand-new account has none until the player picks
+            // one in Raid (the game stores a null there, observed 2026-11-30 on a level-2 account), and
+            // that account is real. The engine already refuses the misreads that matter, an empty
+            // roster or an all-zero inventory.
+            if (GameUserId(profile.AccountId) is not int)
             {
                 Log("Something looks wrong with the data read from Raid, so it wasn't sent to RSL "
                   + "Companion. If Raid just updated, try Actions → Set up this Raid version, then "
@@ -2444,7 +2448,7 @@ public sealed class MainForm : Form
             }
 
             var gameId = profile.AccountId;
-            var gameName = string.IsNullOrWhiteSpace(profile.AccountName) ? $"account {gameId}" : profile.AccountName;
+            var gameName = string.IsNullOrWhiteSpace(profile.AccountName) ? $"Player {gameId}" : profile.AccountName;
             // Counts, in the names the game uses on screen — they are the one thing here a player can
             // check against their own account, which is what makes them worth a plain-level line. The
             // in-game id and the resource tally are bookkeeping, so they go to the detail level.
