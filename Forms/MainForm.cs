@@ -1017,8 +1017,9 @@ public sealed class MainForm : Form
                 // so a silent ~35-50s pause followed by nothing visible would read as the app having
                 // done nothing, when it just quietly fixed the one thing that would have blocked export.
                 var versionLabel = _buildInfo is { } b ? BuildLabel(b) : "this Raid version";
-                _shell.SetNotice($"Raid {versionLabel} is a new version — RSL Companion set it up "
-                                + "automatically so everything keeps working.");
+                // Worded for both ways in: the automatic setup of a new build and Actions → Set up this
+                // Raid version, which a player can run on a build that is not new at all.
+                _shell.SetNotice($"RSL Companion is set up for Raid {versionLabel}.");
             }
             else
             {
@@ -1254,8 +1255,7 @@ public sealed class MainForm : Form
                     Log($"Good news — {result.Message} Reading your account now.");
                     // Same banner as a local setup gets, for the same reason: the console starts
                     // collapsed, and this quietly fixed the one thing that would have blocked export.
-                    _shell.SetNotice($"Raid {label} is a new version — RSL Companion set it up "
-                                    + "automatically so everything keeps working.");
+                    _shell.SetNotice($"RSL Companion is set up for Raid {label}.");
                     // Let the next poll re-probe against the result that now exists rather than
                     // asserting a state from here.
                     _gameState = GameState.NotRunning;
