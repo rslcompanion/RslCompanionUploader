@@ -368,8 +368,12 @@ check logs and returns without calling `UploadConsolidatedAsync`. **The name is 
 stores a null and draws "Player <id>" instead. Requiring a name refused every brand-new account
 (2026-11-30). The engine now sends that same "Player <id>" label (`AccountInfo.NameIsDefault`). The
 misreads that matter are still refused by the engine: an empty roster or an all-zero inventory.
-Calibration keeps the stricter bar and rejects the stand-in, because a catalog entry is trusted
-forever, so a new account on an uncovered build cannot set that build up by itself.
+**Calibration does not need a name either, but it does need the name *slot*.** A catalog entry is
+trusted forever, so a map saved without the slot would read no name for that build even after the
+player picks one. The slot is found by its declared field (`UserGameSettings.Name`, through
+`Il2CppRuntime.DeclaredFieldOffset`), not by searching for a name-shaped string, which found nothing on
+a nameless account. Calibration fails only when the slot is not located. Every export also re-resolves
+the slot by that field name, so an older map that lacks it heals on read.
 
 File-based JSON import (`resources` / `champions`) used to live here but was moved to the
 rslcompanion.com metadata tooling — do not reintroduce it in this app.
