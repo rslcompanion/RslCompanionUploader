@@ -71,9 +71,12 @@ SolidCompression=yes
 WizardStyle=modern
 ; The app's own icon (the ApplicationIcon in the csproj) on Setup.exe, its window and taskbar button, and
 ; the uninstaller, instead of Inno's default. Relative to this script's folder.
-; icon.ico must keep every size below 256 px as an uncompressed 32-bit bitmap; only 256 px may be PNG.
-; Up to 1.66.1 every size was PNG: Explorer still drew Setup.exe's icon, but the wizard's taskbar button
-; (it runs as setup.tmp) showed the generic app icon, because not every icon loader reads PNG below 256 px.
+; Sizes below 256 px are 32-bit bitmaps and only 256 px is PNG (1.66.2), the classic layout every icon
+; reader accepts. That was not why the wizard's taskbar button showed the generic app icon after an
+; update: Avast CyberCapture runs a freshly downloaded, unsigned installer in its own virtualization on
+; the first run (a blue frame and an "Avast CyberCapture" tab on the window), and that loses the
+; taskbar icon. The same file run again, once Avast has a verdict, shows the icon. Signing the
+; installer is the fix for that, not this file.
 SetupIconFile=..\icon.ico
 UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
