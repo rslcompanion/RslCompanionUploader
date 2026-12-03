@@ -71,6 +71,9 @@ SolidCompression=yes
 WizardStyle=modern
 ; The app's own icon (the ApplicationIcon in the csproj) on Setup.exe, its window and taskbar button, and
 ; the uninstaller, instead of Inno's default. Relative to this script's folder.
+; icon.ico must keep every size below 256 px as an uncompressed 32-bit bitmap; only 256 px may be PNG.
+; Up to 1.66.1 every size was PNG: Explorer still drew Setup.exe's icon, but the wizard's taskbar button
+; (it runs as setup.tmp) showed the generic app icon, because not every icon loader reads PNG below 256 px.
 SetupIconFile=..\icon.ico
 UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
