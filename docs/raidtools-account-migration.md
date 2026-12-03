@@ -25,6 +25,9 @@ record. Other differences from this prompt, from the first build (`09640c9`):
   the game open on that account. A click let a profile that can no longer sign in to the game take it
   from the person who plays it. The site's notice says how to move it back and to change the Raid
   password if the move was unexpected.
+- **Whoever can sign in to the game account can claim it (2026-12-03).** No bar after a reclaim (the
+  old `409 reclaimed`, which locked out the person playing the account), and the previous owner's
+  copy, kept for the 7 days, gives them and their shares no access on the website in the meantime.
 
 Read `docs/account-sharing.md` in RaidTools first. This builds on its pins, grants and the rule
 that ownership is a uid filter.

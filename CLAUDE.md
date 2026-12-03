@@ -305,13 +305,19 @@ half the other profile's champions by instance id *and* type). The response carr
 site's Reclaim button is gone: it let a profile that can no longer sign in to the game (an account
 handed over or sold) take it from the person who plays it. When the holder lookup says `canReclaim`
 (the account was moved out of this profile and is in its 7 days), `AskReclaimAccount` asks **Take it
-back** or Cancel, **Cancel the default**, since taking it back deletes the other profile's copy and
-bars that profile from it for good. Take it back sends `?move=true`, and the response says
-`reclaimed: true`. Both dialogs carry a footnote to change the password the player signs in to Raid
-with if anyone else knows it: the game login is the real key to both directions, and the `reclaimed`
-bar is per profile. **Do not add a reclaim that skips the game read**, here or on the site. **A 409 on
-upload is that rule refusing** (the export doesn't match the other profile's copy, it was reclaimed
-from this profile, or it is mid-move): it shows the server's sentence and is marked `Forbidden`, so it
+back** or Cancel, **Cancel the default**, since taking it back deletes the other profile's copy. Take
+it back sends `?move=true`, and the response says `reclaimed: true`.
+
+**Whoever can sign in to the game account can claim it, and history decides nothing (owner's call,
+2026-12-03).** A profile an account was taken back from can move it again: it used to be refused for
+good (`409 reclaimed`), which locked the person playing the account out whenever someone else had taken
+it back. And a profile an account was moved out of loses it on the website at once, not after the 7
+days: its copy is kept for the take-back, but grants no access to it or to anyone it was shared with.
+So the game login is the only key, which is why both dialogs carry a footnote to change the password
+the player signs in to Raid with if anyone else knows it. **Do not add a reclaim that skips the game
+read, or a bar based on who held the account before**, here or on the site. **A 409 on
+upload is that rule refusing** (the export doesn't match the other profile's copy, it was moved out of
+this profile and the upload didn't ask to take it back, or it is mid-move): it shows the server's sentence and is marked `Forbidden`, so it
 never counts towards `_uploadRejections`. Server side: RaidTools `docs/account-migration.md`; the
 brief it grew from: [docs/raidtools-account-migration.md](docs/raidtools-account-migration.md).
 

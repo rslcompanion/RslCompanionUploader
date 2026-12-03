@@ -1896,15 +1896,15 @@ public sealed class MainForm : Form
     /// <para><b>This upload is the only way back</b> (RaidTools, 2026-12-02): the site's Reclaim
     /// button let a profile that can no longer sign in to the game take the account from the person
     /// who plays it, so a reclaim now needs this app's fresh read of the running game. Cancel is the
-    /// default, as "Just update it" is for a move: taking it back deletes the other profile's copy and
-    /// stops that profile from updating the account again, so an Enter pressed without reading must
-    /// not do it.</para>
+    /// default, as "Just update it" is for a move: taking it back deletes the other profile's copy, so
+    /// an Enter pressed without reading must not do it. Nothing bars that profile afterwards: whoever
+    /// can sign in to the game account can move it again, which is what the password footnote is for.</para>
     /// </summary>
     private bool AskReclaimAccount(string gameName, DateTimeOffset? until)
     {
         var takeBack = new TaskDialogCommandLinkButton(
             "Take it back",
-            "It returns to your profile, updated with what this app just read. The other profile's copy is deleted, and that profile can't update this account again.");
+            "It returns to your profile, updated with what this app just read. The other profile's copy is deleted.");
         var page = new TaskDialogPage
         {
             Caption = "Account moved to another profile",

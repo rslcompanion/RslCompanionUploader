@@ -265,8 +265,8 @@ public sealed class RslCompanionApiClient
                     $"429 (rate limit) from {endpoint}, {sent}: {Trim(body)}") with { Throttled = true };
 
         // 409 is RSL Companion keeping one record per game account: this account is in another
-        // profile and the export doesn't match it, it was reclaimed from this profile, or it is
-        // mid-move. The server's sentence says which. A decision, like 403, so it is kept out of the
+        // profile and the export doesn't match it, it was moved out of this profile (and this upload
+        // didn't ask to take it back), or it is mid-move. The server's sentence says which. A decision, like 403, so it is kept out of the
         // out-of-date check. RaidTools docs/account-migration.md.
         if (resp.StatusCode == HttpStatusCode.Conflict)
             return UploadResult.Fail(
