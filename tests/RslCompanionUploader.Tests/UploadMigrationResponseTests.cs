@@ -41,4 +41,30 @@ public class UploadMigrationResponseTests
         var holder = System.Text.Json.JsonSerializer.Deserialize<AccountHolder>("{\"heldElsewhere\":true,\"canMove\":false}");
         Assert.Equal(new AccountHolder(true, false), holder);
     }
+
+    [Fact]
+    public void The_holder_answer_reads_a_reclaim_and_its_deadline()
+    {
+        var holder = System.Text.Json.JsonSerializer.Deserialize<AccountHolder>(
+            "{\"heldElsewhere\":true,\"canMove\":false,\"canReclaim\":true,\"reclaimableUntil\":\"2026-12-09T12:00:00Z\"}");
+        Assert.Equal(new AccountHolder(true, false, true, new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero)), holder);
+    }
+
+    [Fact]
+    public void A_server_without_reclaim_by_upload_reads_as_no_reclaim()
+    {
+        // The server's own null, and a server too old to send the field, both mean: don't ask.
+        var holder = System.Text.Json.JsonSerializer.Deserialize<AccountHolder>(
+            "{\"heldElsewhere\":true,\"canMove\":false,\"canReclaim\":false,\"reclaimableUntil\":null}");
+        Assert.Equal(new AccountHolder(true, false), holder);
+    }
+
+    [Fact]
+    public void A_response_that_took_an_account_back_says_so()
+    {
+        Assert.True(RslCompanionApiClient.Reclaimed("{\"userId\":1,\"reclaimed\":true}"));
+        Assert.False(RslCompanionApiClient.Reclaimed("{\"userId\":1,\"reclaimed\":null}"));
+        Assert.False(RslCompanionApiClient.Reclaimed("{\"userId\":1}"));
+        Assert.False(RslCompanionApiClient.Reclaimed("not json"));
+    }
 }

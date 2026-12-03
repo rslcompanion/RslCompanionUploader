@@ -20,6 +20,11 @@ record. Other differences from this prompt, from the first build (`09640c9`):
   (`incoming` / `outgoing`), and the site shows the Reclaim notice from that.
 - **No names of the other side.** The notice says "another RSL Companion profile"; `previousOwner` /
   `newOwner` are not sent.
+- **No Reclaim button, and no `/migration/reclaim` route (2026-12-02).** The previous owner takes an
+  account back by uploading it again from the uploader (`?move=true` after "Take it back"), which needs
+  the game open on that account. A click let a profile that can no longer sign in to the game take it
+  from the person who plays it. The site's notice says how to move it back and to change the Raid
+  password if the move was unexpected.
 
 Read `docs/account-sharing.md` in RaidTools first. This builds on its pins, grants and the rule
 that ownership is a uid filter.

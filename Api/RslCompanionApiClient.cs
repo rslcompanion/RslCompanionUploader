@@ -282,25 +282,34 @@ public sealed class RslCompanionApiClient
                 $"{(int)resp.StatusCode} {resp.ReasonPhrase}, {sent}: {Trim(body)}");
 
         // An upload of an account another profile held either moved it here (the user agreed, and
-        // the previous owner can take it back until the deadline) or updated that profile's copy.
+        // the previous owner can take it back until the deadline, by uploading it with this app),
+        // took back an account moved away from this profile, or updated that profile's copy.
         var movedUntil = MigrationDeadline(body);
         return UploadResult.Ok(
             movedUntil is DateTimeOffset until
-                ? $"Done — this account moved into your profile from another RSL Companion profile, which can take it back until {until.ToLocalTime():d MMM yyyy, HH:mm}."
-                : UpdatedAnotherProfile(body)
+                ? $"Done — this account moved into your profile from another RSL Companion profile, which can take it back until {until.ToLocalTime():d MMM yyyy, HH:mm} only by updating it with this app."
+                : Flag(body, "reclaimed")
+                    ? "Done — this account is back in your profile, and the other RSL Companion profile's copy was deleted."
+                : Flag(body, "updatedAnotherProfile")
                     ? "Done — this game account's copy in another RSL Companion profile was updated, and it stays in that profile."
                     : "Done — your account is up to date on RSL Companion.",
             $"{(int)resp.StatusCode} {resp.ReasonPhrase}, {sent}: {Trim(body)}");
     }
 
     /// <summary>True when an upload response says it updated another profile's copy (<c>updatedAnotherProfile</c>).</summary>
-    internal static bool UpdatedAnotherProfile(string body)
+    internal static bool UpdatedAnotherProfile(string body) => Flag(body, "updatedAnotherProfile");
+
+    /// <summary>True when an upload response says it took a moved-away account back (<c>reclaimed</c>).</summary>
+    internal static bool Reclaimed(string body) => Flag(body, "reclaimed");
+
+    /// <summary>True when the upload response's top-level <paramref name="name"/> is <c>true</c>.</summary>
+    private static bool Flag(string body, string name)
     {
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(body);
             return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
-                && doc.RootElement.TryGetProperty("updatedAnotherProfile", out var u)
+                && doc.RootElement.TryGetProperty(name, out var u)
                 && u.ValueKind == System.Text.Json.JsonValueKind.True;
         }
         catch (System.Text.Json.JsonException)
@@ -599,9 +608,16 @@ public readonly record struct UploadResult(bool Success, string Message, string?
 /// Who holds a game account on RSL Companion, from <c>GET /api/accounts/{id}/holder</c>. It names
 /// nobody: only whether another profile holds it and whether it can be moved to this one now.
 /// </summary>
+/// <summary>
+/// <c>GET /api/accounts/{id}/holder</c>. <see cref="CanReclaim"/>: the account was moved out of this
+/// profile and can still be taken back, until <see cref="ReclaimableUntil"/>, by uploading it with
+/// <c>move=true</c>. Servers before reclaim-by-upload don't send it, and it reads false.
+/// </summary>
 public sealed record AccountHolder(
     [property: System.Text.Json.Serialization.JsonPropertyName("heldElsewhere")] bool HeldElsewhere,
-    [property: System.Text.Json.Serialization.JsonPropertyName("canMove")] bool CanMove);
+    [property: System.Text.Json.Serialization.JsonPropertyName("canMove")] bool CanMove,
+    [property: System.Text.Json.Serialization.JsonPropertyName("canReclaim")] bool CanReclaim = false,
+    [property: System.Text.Json.Serialization.JsonPropertyName("reclaimableUntil")] DateTimeOffset? ReclaimableUntil = null);
 
 public enum CertificationStatus
 {

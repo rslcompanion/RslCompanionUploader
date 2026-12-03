@@ -1871,7 +1871,7 @@ public sealed class MainForm : Form
     {
         var moveIt = new TaskDialogCommandLinkButton(
             "Move it to my profile",
-            "The other profile can take it back within 7 days. After that it's yours alone, with its plans and saved snapshots.");
+            "The other profile can take it back within 7 days, but only by updating it with this app while signed in to this game account. After that it's yours alone, with its plans and saved snapshots.");
         var update = new TaskDialogCommandLinkButton(
             "Just update it",
             "It stays in the other profile, which gets this update. Nothing else changes.");
@@ -1883,10 +1883,50 @@ public sealed class MainForm : Form
             Icon = TaskDialogIcon.Information,
             Buttons = { moveIt, update, TaskDialogButton.Cancel },
             DefaultButton = update,
+            Footnote = new TaskDialogFootnote(PasswordAdvice) { Icon = TaskDialogIcon.Shield },
         };
         var chosen = TaskDialog.ShowDialog(this, page);
         return chosen == moveIt ? true : chosen == update ? false : null;
     }
+
+    /// <summary>
+    /// Asks whether to take back a game account that was moved out of this profile into another one.
+    /// True to take it back (the upload carries <c>move=true</c>), false to upload nothing.
+    ///
+    /// <para><b>This upload is the only way back</b> (RaidTools, 2026-12-02): the site's Reclaim
+    /// button let a profile that can no longer sign in to the game take the account from the person
+    /// who plays it, so a reclaim now needs this app's fresh read of the running game. Cancel is the
+    /// default, as "Just update it" is for a move: taking it back deletes the other profile's copy and
+    /// stops that profile from updating the account again, so an Enter pressed without reading must
+    /// not do it.</para>
+    /// </summary>
+    private bool AskReclaimAccount(string gameName, DateTimeOffset? until)
+    {
+        var takeBack = new TaskDialogCommandLinkButton(
+            "Take it back",
+            "It returns to your profile, updated with what this app just read. The other profile's copy is deleted, and that profile can't update this account again.");
+        var page = new TaskDialogPage
+        {
+            Caption = "Account moved to another profile",
+            Heading = $"{gameName} was moved to another RSL Companion profile",
+            Text = until is DateTimeOffset u
+                ? $"You can take it back until {u.ToLocalTime():d MMM yyyy, HH:mm}, because this app is reading it from your game right now."
+                : "You can take it back for 7 days after the move, because this app is reading it from your game right now.",
+            Icon = TaskDialogIcon.Warning,
+            Buttons = { takeBack, TaskDialogButton.Cancel },
+            DefaultButton = TaskDialogButton.Cancel,
+            Footnote = new TaskDialogFootnote(
+                "If you didn't expect this move, someone else can sign in to this game account. "
+              + "Change the password you sign in to Raid with, so they can't move it again.")
+            { Icon = TaskDialogIcon.Shield },
+        };
+        return TaskDialog.ShowDialog(this, page) == takeBack;
+    }
+
+    /// <summary>The move dialog's footnote: whoever can sign in to the game can move the account.</summary>
+    private const string PasswordAdvice =
+        "Anyone who can sign in to this game account can move it to their own profile with this app. "
+      + "If anyone else knows the password you sign in to Raid with, change it.";
 
     /// <summary>" through your clan" etc., for the unlink dialog; empty when the origin is unknown.</summary>
     private static string ShareOriginPhrase(string? origin) => origin?.ToLowerInvariant() switch
@@ -2475,13 +2515,25 @@ public sealed class MainForm : Form
             // One record per game account: if another profile holds this one, moving it here is the
             // user's decision, asked now. Nothing moves without a yes; "just update" updates that
             // profile's copy, which harms nobody. Not asked for an account this profile owns.
+            // An account moved *out* of this profile in the last 7 days is not in the list either, and
+            // uploading it is the only way to take it back, so that is asked here too.
             var move = false;
+            var reclaim = false;
             var heldElsewhere = false;
             if (gameUserId is int heldId && (match is null || match.Shared))
             {
                 var holder = await _api.GetHolderAsync(heldId);
                 heldElsewhere = holder?.HeldElsewhere == true;
-                if (holder is { HeldElsewhere: true, CanMove: true })
+                if (holder is { HeldElsewhere: true, CanReclaim: true })
+                {
+                    if (!AskReclaimAccount(gameName, holder.ReclaimableUntil))
+                    {
+                        Log("Nothing was uploaded.");
+                        return;
+                    }
+                    move = reclaim = true;
+                }
+                else if (holder is { HeldElsewhere: true, CanMove: true })
                 {
                     if (AskMoveAccount(gameName) is not bool choice)
                     {
@@ -2492,7 +2544,8 @@ public sealed class MainForm : Form
                 }
             }
 
-            Log(move ? $"Sending it to RSL Companion and moving “{gameName}” into your profile…"
+            Log(reclaim ? $"Sending it to RSL Companion and taking “{gameName}” back into your profile…"
+                : move ? $"Sending it to RSL Companion and moving “{gameName}” into your profile…"
                 : heldElsewhere ? $"Sending it to RSL Companion to update “{gameName}” in the profile that holds it…"
                 : match is not null ? $"Sending it to RSL Companion to update “{match.Name ?? gameName}”…"
                 : $"Sending it to RSL Companion — this will add “{gameName}” to your profile…");
