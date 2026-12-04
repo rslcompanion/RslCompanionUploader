@@ -704,6 +704,8 @@ public sealed class AppShell : Panel
   /* Wrap whole stats, never mid-stat: at the narrow end a column is one tile wide, not two. */
   .tile .meta { font-size:12px; color:var(--sub); margin-top:10px; display:flex; flex-wrap:wrap; gap:4px 16px; }
   .tile .meta span { white-space:nowrap; }
+  /* A sentence, not a count: it may wrap rather than run out of a narrow tile. */
+  .tile .meta span.wrap { white-space:normal; min-width:0; }
   .tile.identified .meta { color:var(--ok); }
   .tile .synced { font-size:11px; color:var(--mut); }
   .tile.identified .synced { color:var(--ok); }
@@ -1110,7 +1112,7 @@ public sealed class AppShell : Panel
       d.className = 'tile detected selected';
       d.innerHTML = ""<div class='badge-new'>New game account</div>""
         + ""<div class='name'>"" + esc(state.detected.name) + ""</div>""
-        + ""<div class='meta'><span>Open in Raid now · not in your RSL Companion profile</span></div>""
+        + ""<div class='meta'><span>Open in Raid now</span><span class='wrap'>Not in your RSL Companion profile yet</span></div>""
         + ""<div class='attach-note'>Can be added to your RSL Companion profile</div>""
         + tileActions('add');
       grid.appendChild(d);
