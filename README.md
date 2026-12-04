@@ -58,7 +58,7 @@ exports the live Raid: Shadow Legends account to RSL Companion.
    its own Firebase ID and refresh tokens; the browser's are never shared.
 2. **View your accounts** — the UI (a single full-window WebView2 page styled like the site) lists
    accounts from `GET /api/accounts` (Bearer = Firebase ID token) as status tiles: Raid closed shows
-   a red "open Raid" prompt, an unimported running account shows a "new account detected" tile, and
+   a red "open Raid" prompt, an unimported running account shows a "new game account" tile, and
    the profile matching the running game turns green. Only that last tile is interactive — it
    carries the export button below, since that reads the running game and so can target no other
    account.

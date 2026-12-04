@@ -58,7 +58,7 @@ public sealed class FirebaseAuthClient
             ["refresh_token"] = current.RefreshToken,
         });
         using var resp = await _http.PostAsync(url, form, ct);
-        var json = await ReadOrThrowAsync(resp, ct);
+        var json = await ReadOrThrowAsync(resp, ct, refresh: true);
 
         var idToken = json.GetProperty("id_token").GetString()!;
         var refresh = json.GetProperty("refresh_token").GetString()!;
@@ -107,7 +107,25 @@ public sealed class FirebaseAuthClient
         }
     }
 
-    private static async Task<JsonElement> ReadOrThrowAsync(HttpResponseMessage resp, CancellationToken ct)
+    /// <summary>
+    /// Firebase codes on the refresh leg that mean this refresh token will never work again: revoked,
+    /// expired, or the account is gone. Everything else, including any bare <c>HTTP nnn</c> we could not
+    /// parse, is treated as transient. The cost of guessing wrong in that direction is one extra
+    /// sign-in; in the other it is throwing away a valid session because Wi-Fi was slow.
+    ///
+    /// <para>A revocation is what signing out on the website does: RaidTools' logout revokes the
+    /// user's refresh tokens, and Firebase revokes <b>per user, not per device</b>, so this app's
+    /// session ends with the browser's even though the two hold different tokens.</para>
+    /// </summary>
+    public static bool IsSessionEnded(string code) => code is
+        "TOKEN_EXPIRED" or "USER_DISABLED" or "USER_NOT_FOUND" or
+        "INVALID_REFRESH_TOKEN" or "MISSING_REFRESH_TOKEN" or "INVALID_GRANT_TYPE";
+
+    /// <summary>What the user is told when a refresh is refused for good.</summary>
+    public const string SessionEndedMessage =
+        "Your sign-in to RSL Companion has ended, so this app is now signed out.";
+
+    private static async Task<JsonElement> ReadOrThrowAsync(HttpResponseMessage resp, CancellationToken ct, bool refresh = false)
     {
         var body = await resp.Content.ReadAsStringAsync(ct);
         if (resp.IsSuccessStatusCode)
@@ -126,7 +144,13 @@ public sealed class FirebaseAuthClient
         }
         catch { /* body wasn't JSON */ }
 
-        throw new FirebaseAuthException(Humanize(message), message);
+        // The refresh leg has its own wording: "launch the Extractor from the website again" is the
+        // answer to a handoff the site minted badly, and was shown for a session the site had ended.
+        // A disabled account keeps its own, more specific sentence.
+        var text = refresh && IsSessionEnded(message) && message != "USER_DISABLED"
+            ? SessionEndedMessage
+            : Humanize(message);
+        throw new FirebaseAuthException(text, message);
     }
 
     private static string Humanize(string code) => code switch
@@ -150,4 +174,13 @@ public sealed class FirebaseAuthException : Exception
 {
     public string Code { get; }
     public FirebaseAuthException(string message, string code) : base(message) => Code = code;
+}
+
+/// <summary>
+/// A call needed a fresh ID token and Firebase refused the refresh for good: the session is over and
+/// only a new sign-in helps. Its message is meant for the user.
+/// </summary>
+public sealed class SessionEndedException : Exception
+{
+    public SessionEndedException(string message, Exception inner) : base(message, inner) { }
 }

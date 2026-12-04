@@ -253,7 +253,7 @@ frontend), which reads the param at *module load* — the auth guards redirect w
 params, so anything later is too late — writes it to its `raidtools.activeAccountId` storage, and
 strips it from the address bar. Clearing the stored sync method alongside it is deliberate: it makes
 the navbar re-pin the preferred (Extractor) snapshot for that account. "Raid not running" is stated once, by the top-bar pill — the accounts
-grid never repeats it as a tile. A running-but-unimported account shows a "new account detected"
+grid never repeats it as a tile. A running-but-unimported account shows a "new game account"
 tile, and the profile matching the running game turns green (all others keep a black border).
 
 **Tiles are status and cannot be selected — except the one tile the running game is on, which carries
@@ -285,7 +285,7 @@ TaskDialog (Cancel is the default).
 - **Owned → Delete permanently.** `DELETE /api/accounts/{id}?syncMethod=ConsolidatedJson`, the site
   dashboard's own delete, scoped to this uploader's import. The dialog says it takes effect
   immediately and what goes with it (shares, clan list). A 404 counts as done. Deleting the account
-  being played turns its tile back into "new account detected".
+  being played turns its tile back into "new game account".
 
 **One record per game account (RaidTools, 2026-11-21), and moving one is the user's decision.**
 Before uploading an account this profile does not own (`match` null or shared),
@@ -658,6 +658,17 @@ not up, a 503 — leaves the file alone. It used to clear on *any* exception, so
 network was ready silently discarded a good session and sent the user back to the website. Guessing
 wrong in this direction costs one sign-in; in the other it throws away a valid session because Wi-Fi
 was slow.
+
+**A session the server ended mid-run signs the app out (2026-12-04).** Signing out on the website
+revokes every session of that user (Firebase revokes per user), this app's included, and the app only
+finds out at its next refresh. Before this the window kept the old identity and every click failed with
+the *handoff's* "Sign-in was rejected by Firebase. Launch the Extractor…" text. Now the same codes
+(`FirebaseAuthClient.IsSessionEnded`, shared with the startup restore) make `ValidSessionAsync` raise
+`SessionEnded` and throw `SessionEndedException`. `MainForm.OnSessionEnded` signs out, keeping the
+stay-signed-in choice because the user did not sign out, and says so in one sentence. An update that was cut off is
+queued as a resume on `SiteUpdateRequest` (same 10-minute window) and re-reads the game after the next
+sign-in, so the new profile's holder check still asks before anything uploads. Transient failures
+still change nothing.
 
 **Sign-out asks which kind it is**, because they are different actions. Plain sign-out forgets this
 PC. "Sign out everywhere" also calls `POST /api/auth/logout` (which already existed — it blacklists

@@ -40,12 +40,28 @@ public sealed class RslCompanionApiClient
     /// <summary>Drops the session; subsequent API calls throw until <see cref="SignIn"/> is called.</summary>
     public void SignOut() => Session = null;
 
+    /// <summary>
+    /// Raised, on whatever thread made the call, when Firebase refuses to renew <paramref name="ended"/>
+    /// for good (<see cref="FirebaseAuthClient.IsSessionEnded"/>): most often because the user signed
+    /// out on the website, which revokes every session of that user, this one included. The session
+    /// is left in place: the subscriber owns signing out, and checks it is still the live one.
+    /// </summary>
+    public event Action<AuthSession>? SessionEnded;
+
     private async Task<AuthSession> ValidSessionAsync(CancellationToken ct)
     {
         var session = Session ?? throw new InvalidOperationException("Not signed in.");
-        if (session.IsExpiringSoon)
+        if (!session.IsExpiringSoon) return session;
+        try
+        {
             Session = session = await _auth.RefreshAsync(session, ct);
-        return session;
+            return session;
+        }
+        catch (FirebaseAuthException ex) when (FirebaseAuthClient.IsSessionEnded(ex.Code))
+        {
+            SessionEnded?.Invoke(session);
+            throw new SessionEndedException(ex.Message, ex);
+        }
     }
 
     /// <summary>
@@ -115,15 +131,15 @@ public sealed class RslCompanionApiClient
                 $"/api/accounts/{userId}?syncMethod={Uri.EscapeDataString(syncMethod)}", ct);
             using var resp = await _http.SendAsync(req, ct);
             if (resp.IsSuccessStatusCode || resp.StatusCode == HttpStatusCode.NotFound)
-                return UploadResult.Ok("Account removed.", $"{(int)resp.StatusCode} {resp.ReasonPhrase}");
+                return UploadResult.Ok("Game account removed from your RSL Companion profile.", $"{(int)resp.StatusCode} {resp.ReasonPhrase}");
 
             var body = await resp.Content.ReadAsStringAsync(ct);
-            return UploadResult.Fail(ServerMessage(body) ?? "RSL Companion couldn't remove that account. Please try again in a moment.",
+            return UploadResult.Fail(ServerMessage(body) ?? "RSL Companion couldn't remove that game account. Please try again in a moment.",
                 $"{(int)resp.StatusCode} {resp.ReasonPhrase}: {Trim(body)}");
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            return UploadResult.Fail("Couldn't reach RSL Companion to remove that account. Check your connection and try again.",
+            return UploadResult.Fail("Couldn't reach RSL Companion to remove that game account. Check your connection and try again.",
                 ex.Message);
         }
     }
@@ -140,15 +156,15 @@ public sealed class RslCompanionApiClient
             using var req = await BuildRequestAsync(HttpMethod.Delete, $"/api/shared-accounts/{userId}", ct);
             using var resp = await _http.SendAsync(req, ct);
             if (resp.IsSuccessStatusCode || resp.StatusCode == HttpStatusCode.NotFound)
-                return UploadResult.Ok("Account unlinked.", $"{(int)resp.StatusCode} {resp.ReasonPhrase}");
+                return UploadResult.Ok("Game account unlinked from your RSL Companion profile.", $"{(int)resp.StatusCode} {resp.ReasonPhrase}");
 
             var body = await resp.Content.ReadAsStringAsync(ct);
-            return UploadResult.Fail(ServerMessage(body) ?? "RSL Companion couldn't unlink that account. Please try again in a moment.",
+            return UploadResult.Fail(ServerMessage(body) ?? "RSL Companion couldn't unlink that game account. Please try again in a moment.",
                 $"{(int)resp.StatusCode} {resp.ReasonPhrase}: {Trim(body)}");
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            return UploadResult.Fail("Couldn't reach RSL Companion to unlink that account. Check your connection and try again.",
+            return UploadResult.Fail("Couldn't reach RSL Companion to unlink that game account. Check your connection and try again.",
                 ex.Message);
         }
     }
@@ -241,7 +257,7 @@ public sealed class RslCompanionApiClient
         if (resp.StatusCode == HttpStatusCode.Forbidden)
             return UploadResult.Fail(
                 ServerMessage(body)
-                ?? $"Your account isn't allowed to upload to {Session!.Target.ApiHost}. Ask an RSL Companion admin for access.",
+                ?? $"Your RSL Companion profile isn't allowed to upload to {Session!.Target.ApiHost}. Ask an RSL Companion admin for access.",
                 $"403 from {endpoint}, {sent}: {Trim(body)}") with { Forbidden = true };
 
         // A 429 is one of two different things, and only the body tells them apart.
@@ -257,10 +273,10 @@ public sealed class RslCompanionApiClient
             return ErrorCode(body) == "upload-limit"
                 ? UploadResult.Fail(
                     ServerMessage(body)
-                    ?? "This account has reached its daily upload limit on RSL Companion and can be updated again after 00:00 UTC.",
+                    ?? "This game account has reached its daily upload limit on RSL Companion and can be updated again after 00:00 UTC.",
                     $"429 from {endpoint}, {sent}: {Trim(body)}") with { LimitReached = true }
                 : UploadResult.Fail(
-                    "RSL Companion is getting too many requests from your account right now, so it didn't take "
+                    "RSL Companion is getting too many requests from your RSL Companion profile right now, so it didn't take "
                   + "this update; it will accept it again in about a minute.",
                     $"429 (rate limit) from {endpoint}, {sent}: {Trim(body)}") with { Throttled = true };
 
@@ -287,12 +303,12 @@ public sealed class RslCompanionApiClient
         var movedUntil = MigrationDeadline(body);
         return UploadResult.Ok(
             movedUntil is DateTimeOffset until
-                ? $"Done — this account moved into your profile from another RSL Companion profile, which can take it back until {until.ToLocalTime():d MMM yyyy, HH:mm} only by updating it with this app."
+                ? $"Done — this game account moved into your RSL Companion profile from another RSL Companion profile, which can take it back until {until.ToLocalTime():d MMM yyyy, HH:mm} only by updating it with this app."
                 : Flag(body, "reclaimed")
-                    ? "Done — this account is back in your profile, and the other RSL Companion profile's copy was deleted."
+                    ? "Done — this game account is back in your RSL Companion profile, and the other RSL Companion profile's copy was deleted."
                 : Flag(body, "updatedAnotherProfile")
                     ? "Done — this game account's copy in another RSL Companion profile was updated, and it stays in that profile."
-                    : "Done — your account is up to date on RSL Companion.",
+                    : "Done — this game account is up to date in your RSL Companion profile.",
             $"{(int)resp.StatusCode} {resp.ReasonPhrase}, {sent}: {Trim(body)}");
     }
 
@@ -445,7 +461,7 @@ public sealed class RslCompanionApiClient
         var body = await resp.Content.ReadAsStringAsync(ct);
         return resp.StatusCode switch
         {
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "This account can't publish memory maps.",
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "Your RSL Companion profile can't publish memory maps.",
             HttpStatusCode.NotFound => "This server doesn't accept memory maps yet.",
             _ => $"Publishing failed ({(int)resp.StatusCode} {resp.ReasonPhrase}). {Trim(body)}",
         };

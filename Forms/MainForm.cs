@@ -176,6 +176,7 @@ public sealed class MainForm : Form
 
         BuildLayout();
 
+        _api.SessionEnded += OnSessionEnded;
         _shell.RefreshRequested += async () => { if (!_busy) await LoadAccountsAsync(); };
         _shell.OpenUrlRequested += OpenUrl;
         // Deferred like sign-in: the confirmation is a modal TaskDialog, and opening one inside the
@@ -1007,7 +1008,7 @@ public sealed class MainForm : Form
 
             if (result.Success)
             {
-                Log($"All set — found your account, {result.Name ?? "the account"}. This Raid version "
+                Log($"All set — found your game account, {result.Name ?? "the game account"}. This Raid version "
                   + "is ready to go on this PC from now on.");
                 if (result.ExportedCatalogPath is not null)
                     Log("This also helps RSL Companion support this Raid version for everyone else "
@@ -1252,7 +1253,7 @@ public sealed class MainForm : Form
             switch (result.Outcome)
             {
                 case BuildCertification.Outcome.Applied:
-                    Log($"Good news — {result.Message} Reading your account now.");
+                    Log($"Good news — {result.Message} Reading your game account now.");
                     // Same banner as a local setup gets, for the same reason: the console starts
                     // collapsed, and this quietly fixed the one thing that would have blocked export.
                     _shell.SetNotice($"RSL Companion is set up for Raid {label}.");
@@ -1279,7 +1280,7 @@ public sealed class MainForm : Form
             // repaints; until then the account is being read. Otherwise the pill goes back to the
             // state the poll last saw (no log line: same state), and a local setup that starts
             // straight after replaces it with its own text.
-            if (applied) _shell.SetStatus("loading", "Raid is running — reading your account…");
+            if (applied) _shell.SetStatus("loading", "Raid is running — reading your game account…");
             else ApplyGameState(_gameState);
             SetBusy(false);
         }
@@ -1333,15 +1334,15 @@ public sealed class MainForm : Form
             GameState.Connected =>
                 ("connected", $"Connected — {_liveName} (#{_liveUserId})"),
             GameState.Loading =>
-                ("loading", "Raid is running — waiting for account data…"),
+                ("loading", "Raid is running — waiting for game account data…"),
             GameState.Calibrating =>
                 ("calibrating", "New Raid version — setting things up (about a minute)…"),
             GameState.NeedsCalibration =>
-                ("needsCalibration", "Raid is running — account can't be identified"),
+                ("needsCalibration", "Raid is running — game account can't be identified"),
             GameState.SignedOut =>
-                ("signedOut", "Raid is signed out — reconnect in the game to fetch account details"),
+                ("signedOut", "Raid is signed out — reconnect in the game to fetch game account details"),
             _ =>
-                ("notRunning", "Raid not running — start the game to fetch account details"),
+                ("notRunning", "Raid not running — start the game to fetch game account details"),
         };
         _shell.SetStatus(kind, text);
 
@@ -1354,13 +1355,13 @@ public sealed class MainForm : Form
         {
             case GameState.Connected:
                 Log(_loadedAccounts.Any(a => a.UserId == _liveUserId)
-                    ? $"Playing as {_liveName} (#{_liveUserId}) — already imported."
-                    : $"New account detected: {_liveName} (#{_liveUserId}) — not imported yet.");
+                    ? $"Playing as {_liveName} (#{_liveUserId}), a game account in your RSL Companion profile."
+                    : $"New game account detected: {_liveName} (#{_liveUserId}), not in your RSL Companion profile yet.");
                 TryRunSiteUpdate(); // a site button may be waiting for exactly this
                 break;
 
             case GameState.SignedOut:
-                Log("Raid is signed out — your account was signed in on another device, so what the game "
+                Log("Raid is signed out — your game account was signed in on another device, so what the game "
                   + "shows here is out of date. Press Reconnect in the game before updating your data.");
                 break;
 
@@ -1383,8 +1384,8 @@ public sealed class MainForm : Form
 
             case GameState.Loading:
                 Log(detail is null
-                    ? "Raid is running — waiting for the account to load."
-                    : $"Raid is running, but the account isn't readable yet: {detail}");
+                    ? "Raid is running — waiting for the game account to load."
+                    : $"Raid is running, but the game account isn't readable yet: {detail}");
                 break;
         }
     }
@@ -1395,7 +1396,7 @@ public sealed class MainForm : Form
 
     /// <summary>
     /// Matches the live game account against the imported tiles: an already-imported account gets the
-    /// green border, an unknown one is surfaced as a "new account detected" tile.
+    /// green border, an unknown one is surfaced as a "new game account" tile.
     ///
     /// Called from both sides — when detection finishes and when the tiles reload — because the two
     /// run concurrently at startup. Classifying once inside detection raced the initial account load
@@ -1494,8 +1495,8 @@ public sealed class MainForm : Form
             Heading = "Which server should this app use?",
             Text = _api.IsAuthenticated
                 ? $"You're signed in to {current.ApiHost}. Switching signs you out here and opens the other site to sign in. "
-                  + "Dev is a separate database and a separate account: nothing uploaded to one appears on the other."
-                : "Sign In will open the site you pick. Dev is a separate database and a separate account.",
+                  + "Dev is a separate database and a separate RSL Companion profile: nothing uploaded to one appears on the other."
+                : "Sign In will open the site you pick. Dev is a separate database and a separate RSL Companion profile.",
             Icon = TaskDialogIcon.Information,
             AllowCancel = true,
             Buttons = { TaskDialogButton.OK, TaskDialogButton.Cancel },
@@ -1764,10 +1765,10 @@ public sealed class MainForm : Form
             {
                 Log(_loadedAccounts.Count switch
                 {
-                    0 => "No accounts in your profile yet — start Raid, then use the button on your account "
+                    0 => "No game accounts in your RSL Companion profile yet — start Raid, then use the button on your game account "
                        + "to add it.",
-                    1 => "Found 1 account in your profile.",
-                    var n => $"Found {n} accounts in your profile.",
+                    1 => "Found 1 game account in your RSL Companion profile.",
+                    var n => $"Found {n} game accounts in your RSL Companion profile.",
                 });
             }
         }
@@ -1776,7 +1777,9 @@ public sealed class MainForm : Form
             // A silent refresh failing is not news: the tiles simply keep the values they already have,
             // and the next tick tries again. Saying so out loud would turn a flaky minute of Wi-Fi into
             // a recurring error in front of someone who never asked for the reload.
-            if (!silent) Log("Couldn't load your accounts — check your internet connection and try again.");
+            // An ended session is not a connection problem; OnSessionEnded says what it is.
+            if (!silent && ex is not SessionEndedException)
+                Log("Couldn't load your accounts — check your internet connection and try again.");
             Log(ex.ToString(), detail: true);
         }
         finally
@@ -1812,11 +1815,11 @@ public sealed class MainForm : Form
         var page = shared
             ? new TaskDialogPage
             {
-                Caption = "Unlink shared account",
+                Caption = "Unlink shared game account",
                 Heading = $"Unlink {name}?",
                 Text = $"{name} belongs to someone else, who shared it with you{ShareOriginPhrase(account.ShareOrigin)}. "
-                     + "Unlinking only removes it from your account list, here and on RSL Companion.\n\n"
-                     + "No data is deleted: the owner keeps the account, its history, plans and sharing "
+                     + "Unlinking only removes it from your RSL Companion profile's list, here and on RSL Companion.\n\n"
+                     + "No data is deleted: the owner keeps the game account, its history, plans and sharing "
                      + "settings, and you can link it again while they keep sharing it.",
                 Icon = TaskDialogIcon.Information,
                 Buttons = { confirm, TaskDialogButton.Cancel },
@@ -1824,15 +1827,15 @@ public sealed class MainForm : Form
             }
             : new TaskDialogPage
             {
-                Caption = "Delete account",
+                Caption = "Delete game account",
                 Heading = $"Delete {name} from RSL Companion?",
-                Text = "The account's data is deleted from your RSL Companion profile immediately, with no "
+                Text = "The game account's data is deleted from your RSL Companion profile immediately, with no "
                      + "grace period: champions, gear, resources, progress and every snapshot imported by "
                      + "the uploader. If it has no other import, its saved snapshots, plans and sharing "
                      + "settings go too: everyone you shared it with loses access, and it leaves your "
                      + "clan's member list on RSL Companion.\n\n"
                      + "This can't be undone. Your game account in Raid is not affected; updating from "
-                     + "Raid imports it again as a new account, without its history.",
+                     + "Raid imports it again as a new game account, without its history.",
                 Icon = TaskDialogIcon.Warning,
                 Buttons = { confirm, TaskDialogButton.Cancel },
                 DefaultButton = TaskDialogButton.Cancel,
@@ -1877,7 +1880,7 @@ public sealed class MainForm : Form
             "It stays in the other profile, which gets this update. Nothing else changes.");
         var page = new TaskDialogPage
         {
-            Caption = "Account in another profile",
+            Caption = "Game account in another RSL Companion profile",
             Heading = $"{gameName} is in another RSL Companion profile",
             Text = "Someone else added this game account to RSL Companion. You can move it into your profile, or just update the copy that's there.",
             Icon = TaskDialogIcon.Information,
@@ -1907,7 +1910,7 @@ public sealed class MainForm : Form
             "It returns to your profile, updated with what this app just read. The other profile's copy is deleted.");
         var page = new TaskDialogPage
         {
-            Caption = "Account moved to another profile",
+            Caption = "Game account moved to another RSL Companion profile",
             Heading = $"{gameName} was moved to another RSL Companion profile",
             Text = until is DateTimeOffset u
                 ? $"You can take it back until {u.ToLocalTime():d MMM yyyy, HH:mm}, because this app is reading it from your game right now."
@@ -2402,11 +2405,11 @@ public sealed class MainForm : Form
 
         Log(_gameState switch
         {
-            GameState.NotRunning => "Start Raid and your data will update as soon as your account is readable.",
+            GameState.NotRunning => "Start Raid and your data will update as soon as your game account is readable.",
             GameState.SignedOut => "Raid is signed out. Press Reconnect in the game, and your data will update after that.",
             GameState.Calibrating or GameState.NeedsCalibration =>
                 "Your data will update once this Raid version is set up.",
-            _ => "Your data will update as soon as Raid has loaded your account.",
+            _ => "Your data will update as soon as Raid has loaded your game account.",
         });
     }
 
@@ -2416,6 +2419,7 @@ public sealed class MainForm : Form
     /// </summary>
     private bool TryRunSiteUpdate()
     {
+        var resume = _siteUpdate.IsResume; // Evaluate consumes the request
         switch (_siteUpdate.Evaluate(DateTime.UtcNow,
                     signedIn: _api.IsAuthenticated,
                     idle: !_busy && !_calibrating,
@@ -2434,11 +2438,13 @@ public sealed class MainForm : Form
                     Log(mismatch);
                     _shell.SetNotice(mismatch);
                 }
-                Log("Updating your data, as requested from rslcompanion.com.");
+                Log(resume ? "Signed in again, so the update that was interrupted is running now."
+                           : "Updating your data, as requested from rslcompanion.com.");
                 _ = ExportAccountAsync();
                 return true;
             case SiteUpdateRequest.Decision.Expired:
-                Log("The update requested from rslcompanion.com timed out waiting for Raid. Press Update user data when the game is ready.");
+                Log(resume ? "The interrupted update was dropped because nobody signed in within 10 minutes."
+                           : "The update requested from rslcompanion.com timed out waiting for Raid. Press Update user data when the game is ready.");
                 return false;
             default:
                 return false;
@@ -2456,7 +2462,7 @@ public sealed class MainForm : Form
     {
         SetBusy(true, "export");
         BeginRun("Update user data");
-        Log("Reading your account from Raid — keep the game open until this finishes.");
+        Log("Reading your game account from Raid — keep the game open until this finishes.");
         // Where an update's time goes, one detail line at the end. The engine's own timing summary
         // covers the read in depth; this is the part it cannot see.
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -2492,7 +2498,7 @@ public sealed class MainForm : Form
             // Counts, in the names the game uses on screen — they are the one thing here a player can
             // check against their own account, which is what makes them worth a plain-level line. The
             // in-game id and the resource tally are bookkeeping, so they go to the detail level.
-            Log($"Read {gameName}'s account: {profile.Count("champions")} champions" +
+            Log($"Read game account {gameName}: {profile.Count("champions")} champions" +
                 (ExportArtifacts
                     ? $", {profile.Count("artifacts")} pieces of gear and {profile.Count("accessories")} accessories."
                     : ". (Gear isn't included in this version.)"));
@@ -2571,8 +2577,8 @@ public sealed class MainForm : Form
             if (result.Throttled)
             {
                 _shell.SetNotice(_uploadNotice = "RSL Companion is getting too many requests from your "
-                    + "account right now, so this update will be sent again in a minute.");
-                Log("RSL Companion is busy with your account's other requests; sending this update again in a minute…");
+                    + "RSL Companion profile right now, so this update will be sent again in a minute.");
+                Log("RSL Companion is busy with your RSL Companion profile's other requests; sending this update again in a minute…");
                 await Task.Delay(ThrottleRetryDelay, _statusCts.Token);
                 if (_api.Session is not { } now || uploadSession is null
                     || now.Uid != uploadSession.Uid || now.Target != uploadSession.Target)
@@ -2631,6 +2637,11 @@ public sealed class MainForm : Form
         {
             // The window closed during the rate-limit wait; there is nobody left to tell.
         }
+        catch (SessionEndedException ex)
+        {
+            // OnSessionEnded signs out, tells the user, and queues this update for the next sign-in.
+            Log(ex.ToString(), detail: true);
+        }
         catch (Exception ex)
         {
             Log($"Couldn't update your data: {DescribeExtractionFailure(ex)}");
@@ -2659,7 +2670,7 @@ public sealed class MainForm : Form
             return "Raid isn't running — start the game, wait for it to load, then try again.";
 
         if (ex.Message.Contains("Raid is signed out", StringComparison.OrdinalIgnoreCase))
-            return "Raid is signed out — your account was signed in on another device, so the game's data "
+            return "Raid is signed out — your game account was signed in on another device, so the game's data "
                  + "here is out of date. Press Reconnect in the game, then try again.";
 
         // The engine can't tell "game hasn't finished loading" apart from "game update moved the
@@ -2667,7 +2678,7 @@ public sealed class MainForm : Form
         if (ex.Message.Contains("Offset discovery failed", StringComparison.OrdinalIgnoreCase) ||
             ex.Message.Contains("Failed to resolve UserContext", StringComparison.OrdinalIgnoreCase))
         {
-            return "Couldn't read the account from the game. If Raid is still loading, wait for the "
+            return "Couldn't read the game account from Raid. If Raid is still loading, wait for the "
                  + "roster to appear and try again. If it keeps failing, a recent game update may "
                  + "have changed the data format — file upload still works in the meantime.";
         }
@@ -2739,8 +2750,8 @@ public sealed class MainForm : Form
     {
         ["attach"] = "Connecting to Raid…",
         ["calibrate-offsets"] = "First time on this Raid version — working out where the game keeps its data. This takes about a minute.",
-        ["resolve-user"] = "Finding your account in the game…",
-        ["extract-account"] = "Reading your profile…",
+        ["resolve-user"] = "Finding your game account in Raid…",
+        ["extract-account"] = "Reading your game account details…",
         ["extract-resources"] = "Reading your resources…",
         ["extract-heroes"] = "Reading your champions…",
         ["extract-faction-guardians"] = "Reading your Faction Guardians…",
@@ -2784,8 +2795,49 @@ public sealed class MainForm : Form
         await SignOutCoreAsync(everywhere.Value);
     }
 
-    /// <summary>The sign-out itself, shared by the Sign out menu and a server switch.</summary>
-    private async Task SignOutCoreAsync(bool everywhere)
+    /// <summary>
+    /// Firebase refused to renew the session for good, typically because the user signed out on the
+    /// website (which revokes every session of that user, this one included) and maybe signed in there
+    /// as someone else. Without this the window kept showing the old identity and every click failed
+    /// with the same error. Now the app drops to signed-out, says why in one sentence, and an update
+    /// that the refusal interrupted runs again after the next sign-in, within
+    /// <see cref="SiteUpdateRequest.Window"/>. It re-reads the game rather than resending the old
+    /// payload, so the new profile's own holder check (move / just update) is asked before anything
+    /// is uploaded.
+    ///
+    /// <para>Raised from inside the failing call, while that call's task still holds the busy flag, so
+    /// <see cref="_busyKind"/> still says whether an update was what failed. The sign-out itself is
+    /// deferred so that task unwinds first.</para>
+    /// </summary>
+    private void OnSessionEnded(AuthSession ended)
+    {
+        var interruptedUpdate = _busy && _busyKind == "export";
+        if (!IsHandleCreated) return;
+        BeginInvoke(async () =>
+        {
+            // Already signed out, or already on another session (a website launch switched it).
+            if (!ReferenceEquals(_api.Session, ended)) return;
+
+            await SignOutCoreAsync(everywhere: false, sessionEnded: true);
+            var message = FirebaseAuthClient.SessionEndedMessage;
+#if EXTRACTION
+            if (interruptedUpdate)
+            {
+                _siteUpdate.Request(DateTime.UtcNow, resume: true);
+                message = message.TrimEnd('.') + ", and your update will run after you sign in again.";
+            }
+#endif
+            Log(message);
+            _shell.SetNotice(message);
+        });
+    }
+
+    /// <summary>
+    /// The sign-out itself, shared by the Sign out menu, a server switch and a session the server
+    /// ended. <paramref name="sessionEnded"/> keeps the stay-signed-in choice: the user did not sign
+    /// out, so their answer still stands for the next sign-in. Only the dead token is deleted.
+    /// </summary>
+    private async Task SignOutCoreAsync(bool everywhere, bool sessionEnded = false)
     {
         if (everywhere)
         {
@@ -2797,8 +2849,11 @@ public sealed class MainForm : Form
         }
 
         await SessionManager.ForgetAsync();
-        UserSettings.Current.SessionProtection = SessionProtection.None;
-        UserSettings.Current.Save();
+        if (!sessionEnded)
+        {
+            UserSettings.Current.SessionProtection = SessionProtection.None;
+            UserSettings.Current.Save();
+        }
 
         _api.SignOut();
         ApplyAdminState();

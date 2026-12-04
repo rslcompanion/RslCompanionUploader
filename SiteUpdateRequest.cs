@@ -22,19 +22,28 @@ internal sealed class SiteUpdateRequest
     public bool Pending => _requestedAt is not null;
 
     /// <summary>
+    /// Whether the pending request is the app's own: an update cut off because the RSL Companion
+    /// session ended, to run again after the next sign-in. It waits and runs by the same rules as a
+    /// website button's request; only what the log says about it differs.
+    /// </summary>
+    public bool IsResume { get; private set; }
+
+    /// <summary>
     /// Records a request. <paramref name="accountId"/> is the in-game id of the card that asked, when
     /// the site said (null otherwise); a later request replaces an earlier one whole.
     /// </summary>
-    public void Request(DateTime now, int? accountId = null)
+    public void Request(DateTime now, int? accountId = null, bool resume = false)
     {
         _requestedAt = now;
         _accountId = accountId;
+        IsResume = resume;
     }
 
     public void Clear()
     {
         _requestedAt = null;
         _accountId = null;
+        IsResume = false;
     }
 
     /// <summary>
@@ -71,8 +80,8 @@ internal sealed class SiteUpdateRequest
     public static string? MismatchNotice(int? requestedId, string? requestedName, int liveId, string liveName)
     {
         if (requestedId is not int asked || asked == liveId) return null;
-        var wanted = string.IsNullOrWhiteSpace(requestedName) ? $"account #{asked}" : requestedName;
+        var wanted = string.IsNullOrWhiteSpace(requestedName) ? $"game account #{asked}" : requestedName;
         return $"You asked to update {wanted}, but Raid is signed in to {liveName}, so {liveName} is the "
-             + "account being synced.";
+             + "game account being synced.";
     }
 }

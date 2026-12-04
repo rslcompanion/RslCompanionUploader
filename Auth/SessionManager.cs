@@ -72,7 +72,7 @@ public sealed class SessionManager
             await PersistAsync(refreshed);
             return refreshed;
         }
-        catch (FirebaseAuthException ex) when (IsDefinitiveRejection(ex.Code))
+        catch (FirebaseAuthException ex) when (FirebaseAuthClient.IsSessionEnded(ex.Code))
         {
             await ForgetAsync();
             return null;
@@ -82,16 +82,6 @@ public sealed class SessionManager
             return null; // transient — keep the saved session for the next launch
         }
     }
-
-    /// <summary>
-    /// Firebase codes that mean this refresh token will never work again: revoked, expired, or the
-    /// account is gone. Everything else, including any bare <c>HTTP nnn</c> we could not parse, is
-    /// treated as transient — the cost of guessing wrong in that direction is one extra sign-in, and
-    /// in the other direction it is throwing away a valid session because Wi-Fi was slow.
-    /// </summary>
-    private static bool IsDefinitiveRejection(string code) => code is
-        "TOKEN_EXPIRED" or "USER_DISABLED" or "USER_NOT_FOUND" or
-        "INVALID_REFRESH_TOKEN" or "MISSING_REFRESH_TOKEN" or "INVALID_GRANT_TYPE";
 
     /// <summary>
     /// Writes the session to disk <b>if and only if</b> the user has opted in, using the protection

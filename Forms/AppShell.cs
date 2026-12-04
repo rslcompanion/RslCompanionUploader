@@ -1108,10 +1108,10 @@ public sealed class AppShell : Panel
     if (state.detected) {
       var d = document.createElement('div');
       d.className = 'tile detected selected';
-      d.innerHTML = ""<div class='badge-new'>New account detected</div>""
+      d.innerHTML = ""<div class='badge-new'>New game account</div>""
         + ""<div class='name'>"" + esc(state.detected.name) + ""</div>""
-        + ""<div class='meta'><span>Playing now · not imported yet</span></div>""
-        + ""<div class='attach-note'>Can be attached to your signed-in account</div>""
+        + ""<div class='meta'><span>Open in Raid now · not in your RSL Companion profile</span></div>""
+        + ""<div class='attach-note'>Can be added to your RSL Companion profile</div>""
         + tileActions('add');
       grid.appendChild(d);
     }
