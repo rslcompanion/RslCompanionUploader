@@ -26,7 +26,7 @@
   </ItemGroup>
 
   <!-- LearnedRvaTests pins MemoryCore's catalog writes, and GrimForestGoblinsTests the engine's Golden
-       Goblin join and its wire names. The app reaches the engine only as a native DLL, so these tests
+       Goblin join and its wire names, PrizeRelicsTests the prize relic fold and its wire names. The app reaches the engine only as a native DLL, so these tests
        reference the managed projects themselves, and only when the private submodule is present. -->
   <PropertyGroup>
     <MemoryCoreProject>$(MSBuildThisFileDirectory)..\..\extraction\Core\RslCompanion.MemoryCore.csproj</MemoryCoreProject>
@@ -43,6 +43,7 @@
   </ItemGroup>
   <ItemGroup Condition="!Exists('$(ExtractionProject)')">
     <Compile Remove="GrimForestGoblinsTests.cs" />
+    <Compile Remove="PrizeRelicsTests.cs" />
   </ItemGroup>
 
 </Project>

@@ -6,7 +6,7 @@ It describes exactly what `POST {ApiBaseUrl}/api/sync/consolidated/raw` receives
 - Machine-readable form: [`export-schema.json`](export-schema.json) (JSON Schema 2020-12).
 - This repo is public, so consumers can reference both files without access to the private
   extraction engine.
-- **Schema version: 51** — bump `schemaVersion` below and add a Changelog row on every wire change.
+- **Schema version: 52** — bump `schemaVersion` below and add a Changelog row on every wire change.
 - **This is now the only payload the uploader sends.** The separate clan export that used to carry a
   clan record and member roster is gone — see `clanId` below and Changelog 13.
 - Champion **role** ids are named in [`role-names.json`](role-names.json), artifact slot / stat /
@@ -1725,8 +1725,19 @@ not proven.
   and since schema 41 `randomGemstones`: `count` gemstones drawn at random when the prize is taken, from
   `rarityIds` (the game's `ItemRarity`, the same 1–6 as artifacts' `rarityId`), optionally limited to
   `onlyShapeIds` or excluding `excludedShapeIds` (the socket shapes in `relic-enums.json`). Before 41 it
-  was only named in `otherKinds`. Any other populated kind is named in `otherKinds` rather than dropped,
-  so an empty-looking prize never is. Amounts are numbers (resources are stored as doubles).
+  was only named in `otherKinds`. Since schema 52 also:
+  - `relics`: `[{ typeId, count, rank?, level? }]`, the game's `RelicPrize` list. `typeId` is the
+    `RelicType` id, the same id space as the account's `relics[].typeId` (names in `relic-enums.json`),
+    so the relic's name, rarity and icon are joined on it from the relic catalog: **the prize carries no
+    rarity of its own** (rarity lives on the type, which a prize does not hydrate). `rank` / `level` are
+    what the relic is granted at, as `relics[].rank` / `relics[].level`, and are absent when the prize
+    sets none. Identical relics are one entry with a `count`; entries are ordered by `typeId`.
+  - `backgroundIds`: profile background ids (`ProfileBackgroundId`), as `avatarIds` / `frameIds`.
+
+  Before 52 both were only named in `otherKinds` (`Relics`, `Backgrounds`); they still are when the
+  list does not read. Any other populated kind is named in `otherKinds` rather than dropped, so an
+  empty-looking prize never is. Amounts are numbers (resources are stored as doubles). The same prize
+  shape is used on `inbox.items[].prize`, which gains the two fields too.
 
 ### `battlePasses[]` — every pass kind, with its season (schema 38)
 
@@ -2283,6 +2294,7 @@ and `ResourceName` in `GameMaps.cs`).
 
 | Schema | Uploader | Date | Change |
 |---:|---|---|---|
+| 52 | next release after v1.66.4 | 2026-12-04 | **Additive: `prize.relics` and `prize.backgroundIds`** on every `eventPrize` (solo events, tournaments, inbox). `relics` is `[{ typeId, count, rank?, level? }]`: `typeId` is the `RelicType` id of `relics[].typeId`, and the relic's rarity comes from the catalog, not the prize. `backgroundIds` is `number[]`, as `avatarIds`. Those kinds leave `otherKinds` once decoded, so a consumer that showed `Relics` / `Backgrounds` from `otherKinds` must read the new fields instead. Verified live (11.95.0) on the Winter Titan Event (`soloTypeId` 4): rewards 20 / 40 / 60 pay relic types 84 / 85 / 87 at rank 2 / 3 / 4, reward 51 pays background 5. |
 | 51 | v1.65.3 | 2026-11-30 | **`account.name` is never empty: a new account with no nickname yet sends `"Player <accountId>"`**, the label the game shows in its place (the game stores no name until the player picks one; seen on a level-2 account). Until now the uploader refused to upload such an account at all, so no consumer has stored one. When the player picks a name, the next upload carries it. Consumers that show `account.name` need no change. A consumer that wants to tell the stand-in from a chosen name compares it with `"Player " + accountId`. Same release: the resources read no longer needs resource 5 to recognise the balances table, which a new account does not have yet. Before this, such an account read its resources from a stale table. |
 | 50 | v1.60.0 | 2026-11-19 | **Additive: `grimForest.difficulties[].goldenGoblins`** (see [Mode progress](#mode-progress--classicarena-livearena-doomtower-cursedcity-grimforest-siege)). One entry per Golden Goblin fought this rotation: `zone` (1401, 1402, …, the metadata's `goldenGoblin[].zone`), `slotId` (the `completedSlotIds` numbering) and `prizesTaken` (the damage tiers paid, as `prizeByDamage` thresholds, ascending). `[]` = read, none fought; absent = unread. Answers RaidTools' `docs/grim-forest-goblin-damage-uploader-brief.md` asks 1–2. **Ask 3 applies: the client stores the tiers collected, not the damage**, so the entries carry `prizesTaken` and no `bestDamage`. A goblin is finished when `prizesTaken` holds its zone's top tier. A consumer reading `bestDamage` (RaidTools adapter 4.19.0) finds it absent and keeps counting goblins as the game does; it needs the switch to `prizesTaken` to correct the count. |
 | 50 | v1.60.0 | 2026-11-19 | **Finding (ask 4): the game never leaves a fought goblin off `completedSlotIds`.** On rotation 12 all five Hard goblins fought were completed, including one paid 2 of 4 tiers. The only goblin slot missing (Hard 402/403, slot 252) had never been fought: no stage record and no tier list. So the count to correct is "completed but below the top tier", and a goblin missing from `completedSlotIds` is unfought. The owner's 402/403 was that unfought goblin, not a miscount. |
