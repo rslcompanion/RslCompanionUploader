@@ -65,3 +65,41 @@ public sealed class PrizeRelicsTests
         Assert.Equal(0, relic["level"]!.GetValue<int>());
     }
 }
+
+/// <summary>
+/// Schema 53: <c>prize.championFragments</c> (the game's <c>HeroParts</c>) and the guard that names any set
+/// plain-value <c>UserPrize</c> field in <c>otherKinds</c>. Offsets are the live <c>UserPrize</c> on 11.95.0.
+/// </summary>
+public sealed class PrizeValueSlotsTests
+{
+    // Id, Experience, ArenaPoints, Arena3X3Points, LiveArenaPoints, PointsByPass, RevivalPathPoints, AllianceExperience, Resources
+    private static readonly int[] Offsets = [16, 24, 32, 40, 56, 72, 80, 88, 104];
+
+    [Fact]
+    public void A_slot_runs_to_the_next_field_and_the_last_one_is_eight_bytes()
+    {
+        Assert.Equal(8, PrizeValueSlots.Width(Offsets, 24));     // Experience
+        Assert.Equal(16, PrizeValueSlots.Width(Offsets, 40));    // Arena3X3Points: a nullable, value past the flag
+        Assert.Equal(8, PrizeValueSlots.Width(Offsets, 104));    // last declared
+    }
+
+    [Fact]
+    public void Only_a_slot_with_a_non_zero_byte_is_set()
+    {
+        Assert.False(PrizeValueSlots.IsSet(new byte[16]));
+        var nullableWithValue = new byte[16];
+        nullableWithValue[0] = 1;                                // hasValue
+        Assert.True(PrizeValueSlots.IsSet(nullableWithValue));
+        Assert.True(PrizeValueSlots.IsSet(BitConverter.GetBytes(5000L)));
+    }
+
+    [Fact]
+    public void Champion_fragments_go_on_the_wire_as_championFragments_typeId_and_count()
+    {
+        var prize = new EventPrize { ChampionFragments = [new PrizeChampion { TypeId = 10910, Count = 5 }] };
+
+        var json = JsonNode.Parse(JsonSerializer.Serialize(prize))!.AsObject();
+        Assert.Equal(["championFragments"], json.Select(p => p.Key));
+        Assert.Equal(["typeId", "count"], json["championFragments"]![0]!.AsObject().Select(p => p.Key));
+    }
+}
