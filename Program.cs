@@ -26,6 +26,10 @@ internal static class Program
         if (!SingleInstance.TryBecomePrimary(args))
             return;
 
+        // After the single-instance check, so a second launch can never delete an installer the
+        // running instance has just staged.
+        UpdateInstaller.ClearStaleDownloads();
+
         var config = AppConfig.Load();
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(100) };
         var auth = new FirebaseAuthClient(http);

@@ -155,6 +155,19 @@ guarded by `_installerLaunched` so a restart-click followed by the exit hook can
 installers. **Do not restore the old behaviour of installing the moment the download finishes**: it
 closed the app under a user who might be mid-export, and the restart is free to wait.
 
+**The installer is staged in `%LocalAppData%\RslCompanionUploader\update`, never `%TEMP%`.** An
+unsigned app downloading an `.exe` into temp and running it silently is the downloader/dropper shape
+antivirus heuristics score hardest. Temp got cleaned by Windows; this folder does not, so
+`UpdateInstaller.ClearStaleDownloads` empties it at startup (after the single-instance check, so a
+second launch can't delete what the running one just staged), and the uninstaller removes the folder.
+
+**Version info is part of looking legitimate, on every binary we ship.** The exe, Setup.exe and the
+native engine DLL all carry Company "RSL Companion" (the project; it is not a legal entity and nothing
+checks that it is), the product name, a description, and a copyright naming the owner as `LICENSE`
+does. The engine's values live in `extraction/Native/RslCompanion.Engine.Native.csproj`; its version
+comes from this build via `-p:Version` in `BuildNativeEngine`. Before that the DLL read
+"RslCompanionEngine" in every field, version 1.0.0, no copyright.
+
 **Automatic checks are opt-in, asked once, and revocable.** `AskAutoUpdateIfUnanswered` puts the
 question on the first run that finds `autoUpdateChecksChosen` false — same shape as the stay-signed-in
 question, and for the same reason: off is the default, so silence would decide by omission. Saying yes

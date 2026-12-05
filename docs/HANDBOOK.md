@@ -367,7 +367,7 @@ Details live in RslCompanionMetadata `docs/HANDBOOK.md` and the engine's `docs/R
 
 | Symptom | Look at first |
 | --- | --- |
-| "Update banner is broken" / download fails | Antivirus (Avast on the owner's machine) touching the fresh `.exe`. `%TEMP%\RslCompanionUploader\update\` shows whether the download ran. Reproduce the download in PowerShell; if PowerShell succeeds, it's AV. |
+| "Update banner is broken" / download fails | Antivirus (Avast on the owner's machine) touching the fresh `.exe`. `%LocalAppData%\RslCompanionUploader\update\` (`%TEMP%\RslCompanionUploader\update\` on versions up to 1.68) shows whether the download ran; it is emptied at the next start. Reproduce the download in PowerShell; if PowerShell succeeds, it's AV. |
 | Installer's taskbar icon is generic | Avast CyberCapture virtualizing the first run (blue frame, "Avast CyberCapture" tab). Not an icon bug; the real fix is signing. |
 | Account tile green but export fails | stale/dead `User` object (game signed out elsewhere, or graph replaced mid-session) — engine liveness checks; see engine CLAUDE.md. |
 | Zero heroes / zeros everywhere after a patch | a re-discovered offset was wrong; compare `calibrated-offsets.json` with the shipped catalog; never trust a calibration that wasn't validated. |

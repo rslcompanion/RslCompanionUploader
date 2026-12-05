@@ -25,7 +25,9 @@
     <Product>RSL Companion Account Data Extractor</Product>
     <AssemblyTitle>RSL Companion Account Data Extractor</AssemblyTitle>
     <Description>Signs in to rslcompanion.com and uploads Raid: Shadow Legends account data.</Description>
-    <Copyright>Copyright © RSL Companion</Copyright>
+    <!-- Company/Product name the project, which is not a legal entity, and nothing checks that it is.
+         Copyright names the owner, as LICENSE does: a copyright needs a person or entity to hold it. -->
+    <Copyright>Copyright © 2026 Veaceslav Dragancea</Copyright>
     <!-- Engine.cs hands the native engine a function pointer for its log lines. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -85,7 +87,11 @@
   <Target Name="BuildNativeEngine"
           Condition="'$(ExtractionAvailable)' == 'true' And '$(DesignTimeBuild)' != 'true'"
           Inputs="@(_NativeEngineInput)" Outputs="$(NativeEngineDir)RslCompanionEngine.dll">
-    <Exec Command="&quot;$(_DotnetHost)&quot; publish &quot;$(NativeEngineProject)&quot; -c Release -o &quot;$(NativeEngineDir.TrimEnd('\'))&quot; --artifacts-path &quot;$(NativeEngineArtifacts)&quot; -nologo -v:minimal"
+    <!-- The nested publish gets this build's Version (CI passes the release's), so the DLL's version
+         info matches the exe's instead of the SDK default 1.0.0. Its company/product/copyright are set
+         in the engine's own csproj. Incremental: a version-only change does not rebuild the DLL, which
+         only matters locally; CI always starts clean. -->
+    <Exec Command="&quot;$(_DotnetHost)&quot; publish &quot;$(NativeEngineProject)&quot; -c Release -o &quot;$(NativeEngineDir.TrimEnd('\'))&quot; --artifacts-path &quot;$(NativeEngineArtifacts)&quot; -p:Version=$(Version) -nologo -v:minimal"
           EnvironmentVariables="PATH=$([MSBuild]::Escape('$(PATH);$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer'))" />
     <Touch Files="$(NativeEngineDir)RslCompanionEngine.dll" />
   </Target>

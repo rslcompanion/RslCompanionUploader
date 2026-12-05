@@ -23,9 +23,30 @@ public static class UpdateInstaller
     // a metadata probe and far too short for a ~70 MB installer on a slow line.
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(15) };
 
-    /// <summary>Where the installer is staged. Per-user temp — this is scratch, not something to keep.</summary>
-    private static string StagingDir =>
-        Path.Combine(Path.GetTempPath(), "RslCompanionUploader", "update");
+    /// <summary>
+    /// Where the installer is staged: the app's own per-user folder, <b>not</b> <c>%TEMP%</c>.
+    ///
+    /// <para>An executable downloaded into temp and run silently is the "downloader/dropper" shape that
+    /// antivirus heuristics score hardest, and this app is unsigned. The app's own data folder carries
+    /// the same per-user rights without that pattern, and the uninstaller already removes it
+    /// (<c>[UninstallDelete]</c> in setup.iss). Unlike temp, Windows never cleans it, so
+    /// <see cref="ClearStaleDownloads"/> does on startup.</para>
+    /// </summary>
+    private static string StagingDir => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "RslCompanionUploader", "update");
+
+    /// <summary>
+    /// Removes installers left by an earlier session, at startup. A staged installer is only ever used
+    /// by the session that downloaded it (<c>MainForm._stagedInstaller</c> lives in memory, and the next
+    /// launch's version check downloads afresh), so whatever is here at startup is a ~70 MB leftover.
+    /// Best effort: right after an update the installer that relaunched us may still be exiting and
+    /// hold its file, which then goes on the next start.
+    /// </summary>
+    public static void ClearStaleDownloads()
+    {
+        if (Directory.Exists(StagingDir)) ClearStagingDir();
+    }
 
     /// <summary>
     /// Downloads the release installer, verifies it, and returns its path.

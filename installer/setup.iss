@@ -22,6 +22,8 @@
   #define MyAppNumericVersion MyAppVersion
 #endif
 #define MyAppPublisher "RSL Companion"
+; Plain "(c)": this file has no BOM, so Inno reads it as ANSI and a literal © would not survive.
+#define MyAppCopyright "Copyright (c) 2026 Veaceslav Dragancea"
 #define MyAppURL "https://rslcompanion.com"
 #define MyAppExeName "RslCompanionUploader.exe"
 #define MyProtocol "rslcompanion-extractor"
@@ -58,6 +60,8 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 VersionInfoVersion={#MyAppNumericVersion}
 AppPublisher={#MyAppPublisher}
+; Also becomes Setup.exe's version-info copyright (VersionInfoCopyright defaults to it).
+AppCopyright={#MyAppCopyright}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 DefaultDirName={autopf}\{#MyAppName}
