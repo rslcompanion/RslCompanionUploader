@@ -1,5 +1,11 @@
 # RslCompanionUploader — Claude Code scope
 
+> **Shared agent docs (imported below, read them first):** the rules every agent follows and the
+> maintainer handbook. Gemini and other agents read the same files through `GEMINI.md` / `AGENTS.md`.
+
+@./AGENTS.md
+@./docs/HANDBOOK.md
+
 ## What this app is
 
 A signed-in Windows (WinForms, .NET 10) companion for **rslcompanion.com** ("RSL Companion
