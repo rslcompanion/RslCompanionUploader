@@ -163,8 +163,9 @@ second launch can't delete what the running one just staged), and the uninstalle
 
 **Version info is part of looking legitimate, on every binary we ship.** The exe, Setup.exe and the
 native engine DLL all carry Company "RSL Companion" (the project; it is not a legal entity and nothing
-checks that it is), the product name, a description, and a copyright naming the owner as `LICENSE`
-does. The engine's values live in `extraction/Native/RslCompanion.Engine.Native.csproj`; its version
+checks that it is), the product name, a description, and "Copyright © 2026 RSL Companion". **Never the
+owner's personal name** in anything that ships (version info, installer, UI): the owner keeps it out of
+public view unless really needed (2026-12-05); `LICENSE` is where ownership is stated. The engine's values live in `extraction/Native/RslCompanion.Engine.Native.csproj`; its version
 comes from this build via `-p:Version` in `BuildNativeEngine`. Before that the DLL read
 "RslCompanionEngine" in every field, version 1.0.0, no copyright.
 

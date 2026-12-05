@@ -26,8 +26,9 @@
     <AssemblyTitle>RSL Companion Account Data Extractor</AssemblyTitle>
     <Description>Signs in to rslcompanion.com and uploads Raid: Shadow Legends account data.</Description>
     <!-- Company/Product name the project, which is not a legal entity, and nothing checks that it is.
-         Copyright names the owner, as LICENSE does: a copyright needs a person or entity to hold it. -->
-    <Copyright>Copyright © 2026 Veaceslav Dragancea</Copyright>
+         Copyright names the project too, not the owner: the owner keeps their name out of what ships
+         (decided 2026-12-05). Ownership is unchanged; it is stated in LICENSE. -->
+    <Copyright>Copyright © 2026 RSL Companion</Copyright>
     <!-- Engine.cs hands the native engine a function pointer for its log lines. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

@@ -23,7 +23,7 @@
 #endif
 #define MyAppPublisher "RSL Companion"
 ; Plain "(c)": this file has no BOM, so Inno reads it as ANSI and a literal © would not survive.
-#define MyAppCopyright "Copyright (c) 2026 Veaceslav Dragancea"
+#define MyAppCopyright "Copyright (c) 2026 RSL Companion"
 #define MyAppURL "https://rslcompanion.com"
 #define MyAppExeName "RslCompanionUploader.exe"
 #define MyProtocol "rslcompanion-extractor"
