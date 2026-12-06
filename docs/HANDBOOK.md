@@ -66,7 +66,12 @@ on every game patch and a third repo would make every fix a three-way submodule 
 
 ### Public / private split
 
-This repo is public. The engine is private and optional at build time:
+This repo is public, **and stays public (owner's decision, 2026-12-07)**. The app cannot be
+code-signed, so its trust rests on anyone being able to read what an app that reads game memory and
+holds a sign-in token does, and to check a release against this repo (`.sha256`, build
+attestation). Making it private would also break every installed copy's update checks and installer
+downloads, which go to this repo's GitHub releases without signing in. Do not reopen this without the
+owner. The engine is private and optional at build time:
 
 - With `extraction/` checked out, the build defines `EXTRACTION` and the app can read the game.
 - Without it the app still builds and runs; extraction code is behind `#if EXTRACTION` and the
