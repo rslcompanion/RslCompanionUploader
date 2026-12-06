@@ -297,6 +297,28 @@ Most real bugs in this project were **plausible-looking wrong data**, not crashe
 6. Verify against the live game or a real export, not only by reasoning. Many notes in these repos
    exist because a confident theory turned out wrong.
 
+### 5.7 Lessons that cost the most
+
+Each of these was learned by shipping the mistake.
+
+- **An event with an optional listener is a place to lose data.** The single-instance pipe raised
+  forwarded launches to whoever subscribed. Only the sign-in panel did, so a signed-in window dropped
+  them silently for months. Anything carrying a single-use value needs exactly one owner, plus a queue
+  for when that owner isn't ready.
+- **A 404 from a lookup can mean the route was never built.** The memory-map endpoint answered 404
+  for two months and every caller read it as "nothing published yet". Check that the server has the
+  route before reading a 404 as an answer.
+- **One account's holdings are not the game's structure.** A doc once claimed the Great Hall's
+  location stats vary by location; it had read one player's *purchases*. Every location declares the
+  same eight, which is why both tables ship the whole declared grid.
+- **A negative result from a scan is worth exactly as much as the scan's coverage.** Four times a
+  scan said "not there" because its stride, region cap or value filter skipped what it looked for.
+- **A field that gates other fields must be resolved by name, never left to calibration.** An
+  unresolved `Hero._type` silently cost faction, role and type id for an entire roster.
+- **Verify a computed column on data that can actually disagree.** The flat-vs-percentage
+  bug passed a cell-for-cell check against the client, because every cell that could have exposed it
+  was blank on the test account.
+
 ## 6. Build, test, release
 
 ```powershell
@@ -310,14 +332,22 @@ dotnet test tests/RslCompanionUploader.Tests
 - **Releases:** push a tag `vX.Y.Z` on `main`. `.github/workflows/release.yml` builds with the
   submodule (secret `EXTRACTION_REPO_TOKEN`), runs tests in Release, compiles the Inno installer
   (`installer/setup.iss`), downloads and verifies the WebView2 bootstrapper, and attaches installer +
-  `.sha256` to a GitHub Release. `get.rslcompanion.com` redirects to the latest installer.
+  `.sha256` to a GitHub Release. A release takes ~2–3 minutes.
+- **`get.rslcompanion.com` needs no per-release action.** Cloudflare 301s it to GitHub's
+  `releases/latest/download/RslCompanionAccountDataExtractor-Setup.exe`, and GitHub resolves
+  "latest" itself. So every release must keep attaching the **unversioned** `-Setup.exe` beside the
+  version-stamped one (which is what the update banner downloads, with its `.sha256`).
 - `vX.Y.Z-dev.N` tags make GitHub *pre-releases* (never "latest"). The channel exists but is
   **parked/untested**; while the site is pre-launch the owner ships plain `vX.Y.Z`. Never mark a
-  pre-release as latest by hand.
+  pre-release as latest by hand: it would also redirect `get.rslcompanion.com` to it.
+- Engine change → commit in `extraction/` and **push the private repo first** (CI fetches the
+  submodule commit with `EXTRACTION_REPO_TOKEN`, so an unpushed pointer fails the release) → commit
+  the submodule pointer here → tag.
+- Compiling the installer locally needs `installer\redist\MicrosoftEdgeWebview2Setup.exe` first (CI
+  downloads it; see the note in `setup.iss`). ISCC stops with an explanation without it.
 - The `gh` CLI may not be on PATH on the owner's machine; it is at
-  `C:\Program Files\GitHub CLI\gh.exe`.
-- Engine change → commit in `extraction/` (push the private repo) → commit the submodule pointer
-  here → tag.
+  `C:\Program Files\GitHub CLI\gh.exe`. In Claude Code's auto mode, `gh pr merge` needs a
+  `Bash(gh pr merge:*)` allow rule in `.claude/settings.local.json`, which the agent can't add itself.
 
 ## 7. Runbook: a new Raid patch
 
@@ -333,8 +363,9 @@ to be outdated, the scan waits for the update instead. Two failed setups of one 
 `Template_<id>` names or missing portraits):
 
 1. Start Raid on the new build, sign in, open the uploader, let it calibrate (or *Actions → Set up
-   this Raid version*). An admin can *Actions → Publish memory map for this Raid version* so other
-   players get it from the server.
+   this Raid version*). An admin then runs *Actions → Publish memory map for this Raid version* so
+   other players get it from the server, **signed in to prod**: the action publishes to the session's
+   own server, and the first try (2026-10-09) went to dev by mistake.
 2. In the engine, fold the calibration into `Core/known-offsets.json` (`KnownOffsets.Export`; keeps
    the newest 3 builds). Run a full export and compare against the previous one.
 3. In RslCompanionMetadata, open **MetadataStudio → Quick sync**: check game data against **Dev**,
@@ -375,6 +406,8 @@ Details live in RslCompanionMetadata `docs/HANDBOOK.md` and the engine's `docs/R
 | Upload 429 | `upload-limit` = daily cap (server message says when it reopens); bare 429 = rate limiter, auto-retry once. |
 | Site shows empty data on dev | test dev at `https://dev.rslcompanion.com`, not the `*.pages.dev` address (CORS). |
 | Website "Update Data" says the app didn't respond | the app must redeem the code within ~60 s; check single-instance forwarding and the log. |
+| The site's buttons start a dev build | a local build registers `rslcompanion-extractor://` (HKCU) to its own exe on every start. Start the installed app once to take it back. |
+| A local run behaves like an old version | `bin\Debug\` can hold a stale `net10.0-windows\` beside the real `net10.0-windows10.0.19041.0\`. Check the `LastWriteTime` of the exe you ran. |
 
 ## 10. Where to look for X
 
@@ -388,7 +421,7 @@ Details live in RslCompanionMetadata `docs/HANDBOOK.md` and the engine's `docs/R
 | Engine behaviour, layouts, traps | `extraction/CLAUDE.md`, `extraction/docs/RESEARCH-HANDBOOK.md` (private) |
 | Game catalogs, Studio, patch workflow | RslCompanionMetadata `README.md`, `docs/HANDBOOK.md` (private) |
 | Server side | RaidTools `AGENTS.md`, `CLAUDE.md`, `docs/` (private) |
-| Open work | [TODO.md](../TODO.md), [NEXT-SESSION.md](../NEXT-SESSION.md) (may be stale — check `git log`) |
+| Open work | [TODO.md](../TODO.md) (uploader + engine); RaidTools `TODO.md` (site) — check `git log` before trusting either |
 
 ### Working rules for any agent
 
