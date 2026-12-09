@@ -228,6 +228,11 @@ by an agent.** Raise them with the owner instead.
   leaderboards and siege opponents are not read. Do not bring any of it back.
 - Persistence, auto-update checks and similar are **opt-in, asked once, revocable**. A default must
   never decide on the user's behalf by silence.
+- **Error reports are opt-in** (1.70). The first failure asks *Always / Just this once / No*, nothing
+  is sent before the answer, and Actions → Send error reports automatically changes it. A report
+  carries versions, the build hash prefix and the scrubbed technical error, **never account data** (no
+  ids, names, memory values, export, emails or tokens; user paths become `%USERPROFILE%`). Check any
+  new field against that rule. Details: [CLAUDE.md](../CLAUDE.md), "Error reports".
 - Uninstall removes `settings.json` (consent answers) and a downloaded catalog, nothing else.
 - Diagnostics (detail log lines, the engine's on-disk log) are **admin-only** (`role: "admin"`
   claim); for everyone else detail lines are dropped, not hidden.

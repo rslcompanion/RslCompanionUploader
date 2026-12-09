@@ -259,6 +259,40 @@ OS, locale, time zone, install kind — so a report traces back to a player and 
 adds the sender's linked accounts itself. The dialog says in plain words that all of this is sent;
 keep that text in step with the object.
 
+**Error reports are opt-in, asked once on the first failure, and carry no account data (1.70).**
+[ErrorReports.cs](ErrorReports.cs) and [Forms/MainForm.ErrorReports.cs](Forms/MainForm.ErrorReports.cs).
+When reading the game, the memory map (certification lookup, applying it, calibration), an upload or
+the website handoff fails, the app may `POST /api/extractor/errors` (`Endpoints.ErrorReports`) to the
+session's own API with its bearer. The body is RaidTools' contract
+(`RaidTools/docs/extractor-error-reports-brief.md`): `uploaderVersion`, `gameVersion`, the first 16 hex
+of the GameAssembly hash, `stage` (`read`/`map`/`upload`/`handoff`/`other`), `errorCode`, `message`
+≤500, `stack` ≤4000, `os`, `occurredAt`. The server writes one log line kept 30 days, no database row.
+
+- **Consent is legal, not taste** (ePrivacy/PECR: it is sent from the user's PC). Off by default, and
+  the default is not an answer (`errorReports` + `errorReportsChosen` in `settings.json`, the
+  auto-update pattern). The first failure of a session asks *Always / Just this once / No*. "Just this
+  once" stores nothing and sends only that failure, and closing the dialog sends nothing. Actions ▸
+  Send error reports automatically changes it, and toggling counts as answering. **Nothing is sent
+  before an answer.** The question is deferred with `BeginInvoke` and the send is fire-and-forget, so
+  a report never blocks or slows the work that failed. That one question is the only UI it has.
+- **No account data, enforced by scrubbing every free-text field** (`ErrorReports.Scrub`). The profile
+  path and any `X:\Users\<name>` become `%USERPROFILE%`, the bare Windows user name `%USERNAME%`.
+  Emails, JWTs, `Bearer …`, `code=`/`token=` values, every `0x…` literal (addresses and offsets), any
+  run of 6+ digits (account ids, values read from memory) and 20+ character letter-and-digit ids go.
+  The session's own game account id and name, email, display name and uid are replaced wherever they
+  appear. An upload failure sends **only its HTTP status**, because the server's body can name the account.
+- **Not reported**: the game simply not being there (Raid closed, or signed out on another device),
+  the status poll's probe (Raid still loading), and the server's deliberate refusals of an upload (403,
+  409, the daily cap, the rate limiter).
+- **Limits**: one report per stage + `errorCode` per session, at most 10 a session. `errorCode` is
+  `<stage>.<kind>.<8 hex of a hash of the scrubbed message with digits blanked>`, so failures that
+  differ only by an address group as one. Uploads use `upload.http-<status>`.
+- **Responses**: `404` means the endpoint is not live on that API yet (RaidTools ships it only with the
+  version-1 legal text): nothing more goes to that API this session, and nothing is shown. `400`,
+  `401`, `413`, `429` and network failures are dropped quietly. The outcome is a detail-level log line.
+- Signed out (mostly a failed handoff), an agreed report waits in memory and goes at the next sign-in
+  of the same run. A "No" given meanwhile cancels it. Nothing is written to disk.
+
 **For an admin, detail lines are hidden, never dropped.** The page keeps every line and filters on render, so the
 console's "Details" toggle explains the export that already ran instead of requiring the user to
 reproduce it — which is the whole point, since the person who wants the trace is reporting a problem
@@ -981,6 +1015,7 @@ them optional for that reason).
 | `Endpoints.HandoffExchange` | Redeems the launch URI's one-time code for a Firebase custom token | `/api/extractor/handoff/exchange` |
 | `Endpoints.Logout` | Revokes the session server-side, for "sign out everywhere" only | `/api/auth/logout` |
 | `Endpoints.Feedback` | "Send feedback" dialog; shared with the website's feedback form | `/api/feedback` |
+| `Endpoints.ErrorReports` | Opt-in error reports (one log line server-side); 404 = not live yet | `/api/extractor/errors` |
 
 User preferences the app writes back live in `%LOCALAPPDATA%\RslCompanion\settings.json`
 ([UserSettings.cs](UserSettings.cs)) — *not* in `appsettings.json`, which is install-time config next

@@ -74,6 +74,13 @@ public sealed class AppConfig
     public string FeedbackEndpoint { get; init; } = "/api/feedback";
 
     /// <summary>
+    /// Server-relative path the opt-in error reports post to (<see cref="ErrorReports"/>). RaidTools
+    /// writes one log line per report and keeps no database row; until the endpoint is live on an API
+    /// it answers 404, and the app then stops sending to that API for the session.
+    /// </summary>
+    public string ErrorReportsEndpoint { get; init; } = "/api/extractor/errors";
+
+    /// <summary>
     /// Server-relative page the app opens in the user's browser to sign in. When a session is already
     /// active there, that page mints a one-time handoff code and launches
     /// <c>rslcompanion-extractor://sync?code=...</c> with it, which this app redeems at
@@ -121,6 +128,7 @@ public sealed class AppConfig
                 HeroBaseStatsEndpoint = ep.ValueKind == JsonValueKind.Object ? Str(ep, "HeroBaseStats", def.HeroBaseStatsEndpoint) : def.HeroBaseStatsEndpoint,
                 LogoutEndpoint = ep.ValueKind == JsonValueKind.Object ? Str(ep, "Logout", def.LogoutEndpoint) : def.LogoutEndpoint,
                 FeedbackEndpoint = ep.ValueKind == JsonValueKind.Object ? Str(ep, "Feedback", def.FeedbackEndpoint) : def.FeedbackEndpoint,
+                ErrorReportsEndpoint = ep.ValueKind == JsonValueKind.Object ? Str(ep, "ErrorReports", def.ErrorReportsEndpoint) : def.ErrorReportsEndpoint,
                 ConnectExtractorPath = Str(root, "ConnectExtractorPath", def.ConnectExtractorPath),
             };
         }

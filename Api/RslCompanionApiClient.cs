@@ -561,6 +561,21 @@ public sealed class RslCompanionApiClient
         }
     }
 
+    /// <summary>
+    /// Posts one opt-in error report (<c>POST /api/extractor/errors</c>) to the session's own API and
+    /// returns the HTTP status, or 0 when there is no session to send it with. Interpreting the status
+    /// is <see cref="ErrorReports.SendAsync"/>'s job; this only carries the body. Network failures throw,
+    /// and the caller swallows them.
+    /// </summary>
+    public async Task<int> SendErrorReportAsync(ErrorReport report, CancellationToken ct = default)
+    {
+        if (Session is null) return 0;
+        using var req = await BuildRequestAsync(HttpMethod.Post, _config.ErrorReportsEndpoint, ct);
+        req.Content = JsonContent.Create(report);
+        using var resp = await _http.SendAsync(req, ct);
+        return (int)resp.StatusCode;
+    }
+
     private static string Trim(string s) => s.Length > 500 ? s[..500] + "…" : s;
 
     /// <summary>The <c>message</c> of a RaidTools error body, when there is one worth showing.</summary>

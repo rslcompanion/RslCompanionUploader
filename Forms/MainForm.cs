@@ -21,7 +21,7 @@ namespace RslCompanionUploader.Forms;
 /// File-based imports (resources/champions JSON) deliberately do not live here — they belong to the
 /// rslcompanion.com metadata tooling. This app's job is the live game export.
 /// </summary>
-public sealed class MainForm : Form
+public sealed partial class MainForm : Form
 {
     // Registered accounts are shown only when their last sync came from this desktop app's
     // consolidated export (the extractor) — see SyncMethod.ConsolidatedJson in the RaidTools API.
@@ -477,6 +477,7 @@ public sealed class MainForm : Form
         Log(message);
         Log("Handoff exchange failed: " + ex.Message, detail: true);
         _shell.SetNotice(message);
+        ReportError("handoff", ex);
     }
 
     /// <summary>
@@ -734,6 +735,7 @@ public sealed class MainForm : Form
         _ = RefreshServerPickerAsync(session);
         ApplyAdminState();
         if (_sessionSecurityItem is not null) _sessionSecurityItem.Enabled = true;
+        FlushErrorReports();
 #if EXTRACTION
         _shell.SetExportAvailable(true);
 #endif
@@ -1028,6 +1030,8 @@ public sealed class MainForm : Form
                   + "loading, wait until your heroes are visible, then try again from "
                   + "Actions → Set up this Raid version.");
                 NoteCalibrationFailure(buildKey);
+                var error = result.Error ?? "unknown";
+                ReportError("map", ErrorReports.CodeFor("map", "calibrate", error), "Calibration failed: " + error, null);
             }
         }
         catch (OperationCanceledException)
@@ -1038,6 +1042,7 @@ public sealed class MainForm : Form
         {
             Log($"Couldn't set up this Raid version: {DescribeExtractionFailure(ex)}");
             NoteCalibrationFailure(buildKey);
+            if (IsGameFault(ex)) ReportError("map", ex);
         }
         finally
         {
@@ -1232,6 +1237,7 @@ public sealed class MainForm : Form
             {
                 Log("Couldn't reach RSL Companion just now — setting this Raid version up from your own game instead.");
                 Log($"Certification lookup failed: {ex.Message}", detail: true);
+                ReportError("map", ex);
                 return false;
             }
 
@@ -1246,6 +1252,8 @@ public sealed class MainForm : Form
             {
                 Log($"Couldn't check Raid {label} online — setting it up from your own game instead.");
                 if (response.Error is string err) Log($"Certification lookup: {err}", detail: true);
+                ReportError("map", ErrorReports.CodeFor("map", "lookup", response.Error ?? ""),
+                    "Memory-map lookup failed: " + (response.Error ?? "no detail"), null);
                 return false;
             }
 
@@ -1271,6 +1279,8 @@ public sealed class MainForm : Form
 
                 default:
                     Log($"Couldn't set this up from RSL Companion — {result.Message}");
+                    ReportError("map", ErrorReports.CodeFor("map", "apply", result.Message),
+                        "Memory map refused: " + result.Message, null);
                     return false;
             }
         }
@@ -1624,6 +1634,8 @@ public sealed class MainForm : Form
             };
             help.DropDownItems.Add(_autoUpdateItem);
         }
+        // Opt-in, like the update checks: the first failure asks, and this is how to change the answer.
+        help.DropDownItems.Add(BuildErrorReportsItem());
 #if EXTRACTION
         // The manual retry for a build whose automatic attempt ran too early (game still loading).
         help.DropDownItems.Add(new ToolStripMenuItem("&Set up this Raid version", null,
@@ -2467,6 +2479,8 @@ public sealed class MainForm : Form
         // covers the read in depth; this is the part it cannot see.
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var stages = new List<string>();
+        // Which part an unexpected exception came from, for an error report: the game read, or the upload.
+        var failStage = "read";
         void Stage(string name)
         {
             stages.Add($"{name} {clock.ElapsedMilliseconds:N0} ms");
@@ -2490,6 +2504,7 @@ public sealed class MainForm : Form
                 Log("Something looks wrong with the data read from Raid, so it wasn't sent to RSL "
                   + "Companion. If Raid just updated, try Actions → Set up this Raid version, then "
                   + "Update user data again.");
+                ReportError("read", "read.no-account-id", "The read returned no valid account id.", null);
                 return;
             }
 
@@ -2563,6 +2578,7 @@ public sealed class MainForm : Form
             var json = SerializeWithProvenance(profile.Payload, gameVersion);
             Stage("serialize");
             var uploadSession = _api.Session;
+            failStage = "upload";
             var result = await _api.UploadConsolidatedAsync(json, move);
             Stage("upload (gzip + POST + server import)");
             Log(result.Message);
@@ -2601,6 +2617,14 @@ public sealed class MainForm : Form
             {
                 _uploadNotice = result.Message;
                 _shell.SetNotice(result.Message);
+                // Refusals the server meant (403, 409, the daily cap, the rate limiter) are not faults.
+                // Only the status goes: the server's body can name the account.
+                if (!result.Forbidden && !result.LimitReached && !result.Throttled)
+                {
+                    var status = UploadStatus(result.Detail);
+                    ReportError("upload", status is int code ? $"upload.http-{code}" : "upload.failed",
+                        status is int c ? $"Upload rejected with HTTP {c}." : "Upload failed.", null);
+                }
             }
             else if (_uploadNotice is not null)
             {
@@ -2646,6 +2670,7 @@ public sealed class MainForm : Form
         {
             Log($"Couldn't update your data: {DescribeExtractionFailure(ex)}");
             Log(ex.ToString(), detail: true);
+            if (failStage != "read" || IsGameFault(ex)) ReportError(failStage, ex);
         }
         finally
         {
@@ -2664,6 +2689,19 @@ public sealed class MainForm : Form
     /// Turns raw engine errors into something a user can act on — internals like "Offset discovery
     /// failed" mean nothing to them and read like a crash.
     /// </summary>
+    /// <summary>
+    /// Whether a read failure is worth an error report: not when the game simply isn't there to read
+    /// (closed, or signed out on another device), which is the player's situation, not a fault.
+    /// </summary>
+    private static bool IsGameFault(Exception ex)
+        => !ex.Message.Contains("Raid process not found", StringComparison.OrdinalIgnoreCase)
+        && !ex.Message.Contains("Raid is signed out", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The HTTP status an <see cref="UploadResult.Detail"/> starts with, or null for a network failure.</summary>
+    internal static int? UploadStatus(string? detail)
+        => detail is { Length: >= 3 } d && int.TryParse(d.AsSpan(0, 3), out var code) && code is >= 100 and < 600
+            && (d.Length == 3 || !char.IsDigit(d[3])) ? code : null;
+
     private static string DescribeExtractionFailure(Exception ex)
     {
         if (ex.Message.Contains("Raid process not found", StringComparison.OrdinalIgnoreCase))

@@ -65,6 +65,25 @@ public sealed class UserSettings
     public bool AutoUpdateChecksChosen { get; set; }
 
     /// <summary>
+    /// Whether a failure in this app (reading the game, the memory map, an upload, the website
+    /// sign-in) is reported to RSL Companion on its own (<see cref="ErrorReports"/>).
+    ///
+    /// <para>Off by default, and the default is not an answer (<see cref="ErrorReportsChosen"/>): the
+    /// report leaves the user's PC, which in the EU and the UK needs their consent, so nothing is sent
+    /// until they say so. Answered "Always" or "No" on the first failure, or toggled from
+    /// Actions ▸ Send error reports automatically. "Just this once" stores nothing.</para>
+    /// </summary>
+    [JsonPropertyName("errorReports")]
+    public bool ErrorReports { get; set; }
+
+    /// <summary>
+    /// Whether <see cref="ErrorReports"/> is the user's answer rather than its default, as with
+    /// <see cref="AutoUpdateChecksChosen"/>. While false, the first failure of a session asks.
+    /// </summary>
+    [JsonPropertyName("errorReportsChosen")]
+    public bool ErrorReportsChosen { get; set; }
+
+    /// <summary>
     /// Whether the activity console shows the engine's own diagnostics alongside the
     /// plain-language lines. Off by default: those lines are addresses, offsets and phase timings
     /// written for debugging a memory map, and they are the bulk of the volume during an export.
