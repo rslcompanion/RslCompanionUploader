@@ -58,7 +58,7 @@ Shape, abridged:
   ],
   "chests": [
     { "tier": 13, "name": "Prestige Chest",
-      "contents": { "picks": 6, "slots": [
+      "contents": { "picks": 9, "slots": [
         { "type": 55, "typeName": null, "rolls": 1, "options": [
           { "weight": 30, "count": 160, "reward": { "kind": "resource", "id": 4000, "name": "Starstone" } } ] },
         { "type": 53, "rolls": 5, "options": [
@@ -93,7 +93,9 @@ Shape, abridged:
   `eyeSkills[].skills[].w` / `.a` (they look like a draw weight 60/30/10 and a cost 3/6/12, but
   that is not verified). Don't label them in the UI. If one has to show, say "unknown".
 - **Chest contents use the same `FlexibleReward` decode as `ModeRewards`** (same `slots` / `options`
-  / `reward.kind` shape), so reuse whatever renders those chests. Two things are new here:
+  / `reward.kind` shape), so reuse whatever renders those chests. (RaidTools had no component that
+  draws a chest's slots with weights: `chestChips` in `core/mode-rewards.ts` lists distinct options
+  only. The Codex reuses its `optionChip` naming and draws the slots itself.) Things new here:
   - **Slot `type` 53–58 have `typeName: null`**: they are past the end of the game's known
     reward-type enum. That only names the roll group, not what it pays. Group by `type` and don't
     print the type.
@@ -105,7 +107,10 @@ Shape, abridged:
     the boss's relic material (`l10n:prize/relics/material-live-boss#name`; the game's tooltip lists
     "Starstone, Fanged Tentacles, Gear"), but the id → name binding is not proven. Show "Resource
     11100" until the account-resource catalog names it; don't hardcode the guess.
-  - Champion fragments of **Krateion the Inkseer** (10880) drop from every chest tier.
+  - Champion fragments of **Krateion the Inkseer** (10880) are in every chest tier, but in tiers
+    1–10 slot 58 also has an option the decoder could not read (`reward: { "kind": "unknown" }`,
+    weight 70 at tier 1 falling to 10 at tier 10). It is probably "no fragment", but that is not
+    verified: show it as "Unknown reward", never as nothing or a guess.
 - **Eye skills are keyed by affinity, and the binding was checked.** Key 1 holds "Bolt Of Magic",
   2 "Bolt Of Force", 3 "Bolt Of Spirit"; the exporter fails (exit 3) if that ever stops holding.
   Draw the affinity with the site's existing affinity icons. The players' chat lines call them red,
