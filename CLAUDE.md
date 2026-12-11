@@ -597,7 +597,7 @@ app in without uploading; "Update Data" still uploads, through its `account` id.
   RaidTools side: [docs/raidtools-update-data-account.md](docs/raidtools-update-data-account.md).
 - **Don't route `/connect-extractor` launches here.** Signing in from the app is not a request to upload.
 
-**Store copy and installer copy on one PC: the installer copy wins (1.70.1).** Both claim the scheme (HKCU
+**Store copy and installer copy on one PC: the installer copy wins (1.71).** Both claim the scheme (HKCU
 for the exe, the manifest for the MSIX), and with two handlers Windows picks one or asks, remembering the
 answer in a hash-protected UserChoice no app may write. So the decision is made at launch instead:
 `InstalledCopy.DeferToInstallerCopy`, first thing in `Main`, makes a packaged process that finds the Inno
