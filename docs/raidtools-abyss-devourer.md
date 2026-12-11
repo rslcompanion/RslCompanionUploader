@@ -103,10 +103,13 @@ Shape, abridged:
     (`LiveBoss_ArtifactChest_N`, `LiveBoss_RelicCraftMaterialDrops_N`). They are nested chests the
     game opens into gear and relic materials. Render them as "Gear chest" / "Relic material chest"
     by `internalName` prefix, and never print the raw `internalName`.
-  - **Resource 11100 has no name in our catalogs yet.** It is almost certainly **Fanged Tentacles**,
-    the boss's relic material (`l10n:prize/relics/material-live-boss#name`; the game's tooltip lists
-    "Starstone, Fanged Tentacles, Gear"), but the id → name binding is not proven. Show "Resource
-    11100" until the account-resource catalog names it; don't hardcode the guess.
+  - **Resource 11100 is Bitter Eye, not Fanged Tentacles.** An earlier version of this note guessed
+    Fanged Tentacles. The game's `ResourceTypeId` enum (global-metadata.dat, 12.00.0) names 11100
+    `TalentTree_Core_Opener`, a talent-tree resource ("Used to unlock Core & Power Pins"), which the
+    game calls Bitter Eye; schema 55 ships it in `resources[]` (see export-schema.md). Fanged Tentacles
+    are the relic craft materials 4210–4213 (`RelicCraftMaterial_LiveBoss_Rare` … `_Mythical`), paid
+    inside the nested relic-material chests. Take the name from the account-resource catalog, never
+    hardcode it.
   - Champion fragments of **Krateion the Inkseer** (10880) are in every chest tier, but in tiers
     1–10 slot 58 also has an option the decoder could not read (`reward: { "kind": "unknown" }`,
     weight 70 at tier 1 falling to 10 at tier 10). It is probably "no fragment", but that is not
