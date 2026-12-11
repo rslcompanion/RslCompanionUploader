@@ -6,7 +6,7 @@ It describes exactly what `POST {ApiBaseUrl}/api/sync/consolidated/raw` receives
 - Machine-readable form: [`export-schema.json`](export-schema.json) (JSON Schema 2020-12).
 - This repo is public, so consumers can reference both files without access to the private
   extraction engine.
-- **Schema version: 54** — bump `schemaVersion` below and add a Changelog row on every wire change.
+- **Schema version: 55** — bump `schemaVersion` below and add a Changelog row on every wire change.
 - **This is now the only payload the uploader sends.** The separate clan export that used to carry a
   clan record and member roster is gone — see `clanId` below and Changelog 13.
 - Champion **role** ids are named in [`role-names.json`](role-names.json), artifact slot / stat /
@@ -337,6 +337,15 @@ shape is unchanged.
 |---:|---|---|
 | 4000 | Starstone | levels a relic up; `relics[].level` steps by 3 |
 | 19001–19005 | Rank 1–5 Basalt | Rank N Basalt raises a rank-N relic to rank N+1 |
+
+### Talent tree (new in schema 55)
+
+| id | name | notes |
+|---:|---|---|
+| 11100 | Bitter Eye | the game's `TalentTree_Core_Opener`: "Used to unlock Core & Power Pins". The Abyss Devourer's chests pay it. |
+
+Dropped by every export before schema 55 (the allowlist is exclusive), so an account's history for it
+starts at 55: absent before then means not exported, not zero.
 
 **These six were never exported before schema 11**, not because accounts held none but because the
 allowlist is *exclusive* and none of them was on it. **An account's history for these ids therefore
@@ -2064,13 +2073,19 @@ them here rather than keeping its own table.
   `regionTypeIds`). **A criterion is absent unless the rule sets it, and an absent criterion matches
   anything.** `on` absent means the rule sets no condition and scores every unit of the action.
 - **An entry with no `points` stands for an action the event scores without a table here.** The
-  game's rule list for that action is empty (or null). On 2026-10-09 that was Gear Enhancement (22),
-  the Turn Attacks (55), and the Titan Event and the summon pool (61). Absent `points` is never 0.
+  game's rule list for that action is empty (or null). Absent `points` is never 0. **Corrected in schema
+  55:** up to schema 54, an event scoring with exactly one action lost that action's whole table and
+  shipped this bare entry instead (a misread of a one-entry dictionary). That is what the Gear
+  Enhancement (22), Turn Attack (55) and Titan / summon pool (61) entries recorded on 2026-10-09 were.
+  Read a bare entry from a payload older than 55 as "not read", never as "the event has no table".
 - **`undecoded: true`** marks a rule carrying something this schema does not decode: a second
   condition, a criterion not listed, or a condition class whose fields could not be read. The decoded
   part still ships. A consumer must not treat that rule as complete.
 - **`turnAttack`** (`x`, `y`, `s`, `minPoints`, `maxPoints`) carries `TurnAttackParameters` raw when a
-  rule sets them. The Turn Attacks seen so far sent no rules at all, so the formula is not derived.
+  rule sets them. A Turn Attack (action 55) sends one rule per stage-number bracket (`minNumber` /
+  `maxNumber`, or `number` for one stage), each with `points` 0 and its own `turnAttack`; the points then
+  come from the turn count through those parameters. The formula is not derived yet, so a consumer
+  shows the brackets and `minPoints`–`maxPoints`, never a computed figure.
 - **`scoring` absent** means the catalog could not be read this run (as with `title` and `rewards`).
   **`[]`** means the event declares no rules (the Frontier Event scores by quests).
 - **`revision`** is what lets a consumer that stores rules per `eventId` tell a correction from a
@@ -2342,6 +2357,7 @@ and `ResourceName` in `GameMaps.cs`).
 
 | Schema | Uploader | Date | Change |
 |---:|---|---|---|
+| 55 | v1.72.0 | 2026-12-11 | **Corrected: `scoring` on events with a single scoring action.** Up to 54 such an event shipped a bare `{ actionId }` (its rule table lost to a misread of a one-entry dictionary); it now ships the table. Verified live (12.00.0) on 7 events: Titan Event (61, 1 per Titan Point), Gear Hunters (21, 12 rules), three Turn Attacks (55, 7–10 brackets with `turnAttack`), Soul Chase (71, 24) and Tag Arena (54, 12), none `undecoded`. The same fix covers every other small dictionary the engine reads (a one-node Grim Forest map, one-track passes, one-rarity mastery scrolls…). **Additive: `resources[]` gains `11100` Bitter Eye** (talent tree, paid by the Devourer's chests; dropped before). Otherwise no shape change. Consumers: treat a bare scoring entry in a payload older than 55 as unread. `event-actions.json` gains 54 and 71 and corrects 22 / 55 / 61. |
 | 54 | v1.71.0 | 2026-12-11 | **Additive: `liveBoss`** — the Abyss Devourer (Raid 12.00.0): Abyss Keys held (resource 8), next key refill, the last settled rotation and raid, highest unlocked difficulty, and per difficulty the account's own best damage, best team total and per-raid key score + keys used. Own numbers only; battle logs, friends and lobby are never read. **New resource ids 4210–4213 (Fanged Tentacles, Rare…Mythical)**, which earlier exports dropped. Verified live (12.00.0). A consumer that ignores both is exactly as correct as on schema 53. |
 | 53 | v1.68.0 | 2026-12-04 | **Additive: `prize.championFragments`** `[{ typeId, count }]` (the game's `HeroParts`: champion type id, as `champions[].typeId`, and a count of fragments). `HeroParts` leaves `otherKinds` once decoded. **`otherKinds` now also names set plain-value fields** (`Experience`, `ArenaPoints`, league ids …), which were skipped before, so no prize looks emptier than it is. Verified live (11.95.0): Dragon Tournament reward 6 and Classic Arena Takedown reward 5 pay 5 fragments of 10910; across 203 live prizes (events, tournaments, inbox) no `otherKinds` remain. |
 | 52 | v1.67.0 | 2026-12-04 | **Additive: `prize.relics` and `prize.backgroundIds`** on every `eventPrize` (solo events, tournaments, inbox). `relics` is `[{ typeId, count, rank?, level? }]`: `typeId` is the `RelicType` id of `relics[].typeId`, and the relic's rarity comes from the catalog, not the prize. `backgroundIds` is `number[]`, as `avatarIds`. Those kinds leave `otherKinds` once decoded, so a consumer that showed `Relics` / `Backgrounds` from `otherKinds` must read the new fields instead. Verified live (11.95.0) on the Winter Titan Event (`soloTypeId` 4): rewards 20 / 40 / 60 pay relic types 84 / 85 / 87 at rank 2 / 3 / 4, reward 51 pays background 5. |

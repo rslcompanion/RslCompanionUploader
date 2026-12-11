@@ -3,7 +3,7 @@
   "$id": "https://github.com/rslcompanion/RslCompanionUploader/blob/main/docs/export-schema.json",
   "title": "RSL Companion consolidated account export",
   "description": "Payload POSTed to {ApiBaseUrl}/api/sync/consolidated/raw. One complete snapshot of one game account; a full replace, not a delta. Self-identifying: the server routes by the in-game accountId it carries. Since schema 13 this is the ONLY payload the uploader sends — the separate clan export was withdrawn. Human-readable contract and changelog: export-schema.md (keep both in sync, same commit).",
-  "schemaVersion": 54,
+  "schemaVersion": 55,
   "x-uploaderVersion": "1.44.0",
   "x-lastUpdated": "2026-11-07",
   "x-relatedCatalogs": {
@@ -128,6 +128,10 @@
           "8100": "Cursed Remnants (unchanged; internal name ParticleSummon)",
           "3000": "Primal Quartz (unchanged; internal name MythicalDust)"
         }
+      },
+      "x-talentTree": {
+        "description": "NEW IN SCHEMA 55. Dropped by every earlier export (the allowlist is exclusive), so absent before 55 means not exported, not zero.",
+        "ids": { "11100": "Bitter Eye (TalentTree_Core_Opener; unlocks Core & Power Pins; paid by the Abyss Devourer's chests)" }
       },
       "x-soulEconomy": {
         "description": "Corrected in schema 3 / v1.5.4. Ids 10101, 10102, 10104, 10105, 10201 and 10204 are Grim Forest currencies (called a 'defunct earlier soul system' until schema 23): they are not allowlisted, are never emitted, and must not be mapped onto the ids below - doing so is the bug v1.5.4 fixed. Schema 23 REMOVED 10202 (was labelled 'Prism Crystals'; it is Extra Grim Gold) and 10205 (was 'Eternal Essence'; it is Extra Grim Charms). Prism Crystals is id 10650 - see x-shardsAndRemnants.",
