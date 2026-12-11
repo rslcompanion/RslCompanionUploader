@@ -597,6 +597,18 @@ app in without uploading; "Update Data" still uploads, through its `account` id.
   RaidTools side: [docs/raidtools-update-data-account.md](docs/raidtools-update-data-account.md).
 - **Don't route `/connect-extractor` launches here.** Signing in from the app is not a request to upload.
 
+**Store copy and installer copy on one PC: the installer copy wins (1.70).** Both claim the scheme (HKCU
+for the exe, the manifest for the MSIX), and with two handlers Windows picks one or asks, remembering the
+answer in a hash-protected UserChoice no app may write. So the decision is made at launch instead:
+`InstalledCopy.DeferToInstallerCopy`, first thing in `Main`, makes a packaged process that finds the Inno
+install (its uninstall key's `InstallLocation`, HKCU then HKLM, exe present) start that exe with the same
+arguments and exit. Every launch, website links included, ends in the exe, with its own session and
+settings. It starts the exe with `PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_OVERRIDE` so the exe can't
+inherit the package's file/registry redirection and write into the Store copy's private folder. A failed
+relay runs the Store copy instead, so no launch is lost. Known gap: a Store copy *already running* when
+the exe gets installed keeps the single-instance slot until it closes. The Store copy's data stays apart
+on its own: Windows redirects a packaged app's AppData writes to the package's private folder.
+
 The app registers `rslcompanion-extractor://` under HKCU on every startup
 ([ProtocolHandler.cs](ProtocolHandler.cs)); the installer also registers it at install time. A code
 arriving on the launch URI at startup (site-initiated: dashboard → "Sync New Account") is redeemed by

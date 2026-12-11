@@ -15,6 +15,12 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
 
+        // Store copy + installer copy on one PC: the installer copy wins, for every launch including
+        // the website's links, whichever of the two Windows chose to start. Before the single-instance
+        // check, so the hand-over reaches the installer copy (which forwards to itself if running).
+        if (InstalledCopy.DeferToInstallerCopy(args))
+            return;
+
         // Packaged (MSIX) builds declare the protocol in Package.appxmanifest instead; a runtime
         // registry write would be redundant at best and conflict with the manifest at worst.
         if (!PackagedAppInfo.IsPackaged)
