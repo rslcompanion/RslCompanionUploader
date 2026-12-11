@@ -6,7 +6,7 @@ It describes exactly what `POST {ApiBaseUrl}/api/sync/consolidated/raw` receives
 - Machine-readable form: [`export-schema.json`](export-schema.json) (JSON Schema 2020-12).
 - This repo is public, so consumers can reference both files without access to the private
   extraction engine.
-- **Schema version: 53** — bump `schemaVersion` below and add a Changelog row on every wire change.
+- **Schema version: 54** — bump `schemaVersion` below and add a Changelog row on every wire change.
 - **This is now the only payload the uploader sends.** The separate clan export that used to carry a
   clan record and member roster is gone — see `clanId` below and Changelog 13.
 - Champion **role** ids are named in [`role-names.json`](role-names.json), artifact slot / stat /
@@ -384,7 +384,7 @@ quantity are solid either way.
 | 4120–4123 | Gilded Medallions | Clan | | 4180–4183 | Bloodbriars | Grim Forest |
 | 4130–4133 | Runed Obsidian | Live Arena | | 4190–4193 | Celestial Crystals | Wings of Winter |
 | 4140–4143 | Spiteful Remains | Faction Wars | | 4200–4203 | Floral Amberstone | Coalescence |
-| 4150–4153 | Twysted Horns | Chaos Awakes | | | | |
+| 4150–4153 | Twysted Horns | Chaos Awakes | | 4210–4213 | Fanged Tentacles | Abyss Devourer |
 
 **An account's history for these 91 ids begins at schema 22.** Like the relic economy before it, they
 were absent from the exclusive allowlist, so every earlier export discarded them however many the
@@ -1591,6 +1591,49 @@ records (every member's damage) are reachable and are not read, the same rule as
 - Each sub-block is present whenever `clanBosses` is; the whole block is ABSENT when the alliance data
   could not be validated.
 
+### `liveBoss` — the Abyss Devourer (schema 54)
+
+```jsonc
+"liveBoss": {
+  "keys": 2,                                   // Abyss Keys held (resource 8), whole keys
+  "nextKeysAt": "2026-12-15T13:00:00Z",        // next key refill, UTC
+  "lastProcessedRotation": 1,
+  "lastProcessedRaid": 1,
+  "highestUnlockedDifficulty": 3,              // 1 Easy, 2 Normal, 3 Hard, 4 Brutal
+  "difficulties": [
+    { "difficulty": 1, "bestDamage": 4217549, "bestTeamDamage": 7065903,
+      "raids": [ { "raid": 1, "keyScore": 10, "keysUsed": 1 } ] },
+    { "difficulty": 2, "bestDamage": 3086715, "bestTeamDamage": 4289089,
+      "raids": [ { "raid": 1, "keyScore": 10, "keysUsed": 1 } ] }
+  ]
+}
+```
+
+The live (co-op) boss added in Raid 12.00.0, internally `LiveBoss`. Off `UserGameData →
+UpdatableUserLiveBossData`. **Only this account's own numbers.** The same object holds battle logs (every
+teammate's id and damage), friends, lobby, draft and the current battle's player list; none of it is read.
+
+- **`keys`** — Abyss Keys held at export (resource 8, the game's `LiveBossKeys`), whole keys; they are not
+  in `resources[]`. ABSENT, never 0, when the resources dictionary was not read.
+- **`nextKeysAt`** — when the next key refill lands, UTC (`NextKeysRefreshTime`). Absent when unset.
+- **`lastProcessedRotation` / `lastProcessedRaid`** — the newest rotation, and raid (week) within it, that
+  the server has settled for this account. **Not "the current raid"**: derive that from the rotation
+  schedule in the metadata catalog (`live_boss_index.json` `settings`). Absent when unset.
+- **`highestUnlockedDifficulty`** — 1 Easy … 4 Brutal (`LiveBossDifficultyId`). A difficulty is unlocked
+  when its id is ≤ this. 0 would mean none unlocked.
+- **`difficulties[]`** — one entry per difficulty the account has a record on, ascending; `[]` = no battle
+  yet. Stage id = `16019000 + difficulty`, the key into the catalog's `difficulties[]`.
+  - **`bestDamage`** — the account's own best damage in one battle on that difficulty.
+  - **`bestTeamDamage`** — the best *team total* in one of the account's battles, the figure the catalog's
+    chest brackets (`minDamage`/`maxDamage` → `chestTier`) are scored on. It is a sum: who else was on the
+    team is not carried and cannot be derived. Either field is absent when the game holds no record.
+  - **`raids[]`** — per raid (week) number: `keyScore`, the rating points the account scored with keys
+    (a number, the game stores a double), and `keysUsed`. `[]` = no rated battle on that difficulty. The
+    rating maths (milestone points × week coefficient) is static data in the catalog.
+- **Not exported:** champions locked for the raid, battle history, and anything about teammates.
+- The whole block is ABSENT when the account's live-boss data could not be validated, and on game builds
+  older than 12.00.0.
+
 ---
 
 ## Time-limited content — `soloEvents`, `tournaments`, `battlePass`
@@ -2299,6 +2342,7 @@ and `ResourceName` in `GameMaps.cs`).
 
 | Schema | Uploader | Date | Change |
 |---:|---|---|---|
+| 54 | v1.71.0 | 2026-12-11 | **Additive: `liveBoss`** — the Abyss Devourer (Raid 12.00.0): Abyss Keys held (resource 8), next key refill, the last settled rotation and raid, highest unlocked difficulty, and per difficulty the account's own best damage, best team total and per-raid key score + keys used. Own numbers only; battle logs, friends and lobby are never read. **New resource ids 4210–4213 (Fanged Tentacles, Rare…Mythical)**, which earlier exports dropped. Verified live (12.00.0). A consumer that ignores both is exactly as correct as on schema 53. |
 | 53 | v1.68.0 | 2026-12-04 | **Additive: `prize.championFragments`** `[{ typeId, count }]` (the game's `HeroParts`: champion type id, as `champions[].typeId`, and a count of fragments). `HeroParts` leaves `otherKinds` once decoded. **`otherKinds` now also names set plain-value fields** (`Experience`, `ArenaPoints`, league ids …), which were skipped before, so no prize looks emptier than it is. Verified live (11.95.0): Dragon Tournament reward 6 and Classic Arena Takedown reward 5 pay 5 fragments of 10910; across 203 live prizes (events, tournaments, inbox) no `otherKinds` remain. |
 | 52 | v1.67.0 | 2026-12-04 | **Additive: `prize.relics` and `prize.backgroundIds`** on every `eventPrize` (solo events, tournaments, inbox). `relics` is `[{ typeId, count, rank?, level? }]`: `typeId` is the `RelicType` id of `relics[].typeId`, and the relic's rarity comes from the catalog, not the prize. `backgroundIds` is `number[]`, as `avatarIds`. Those kinds leave `otherKinds` once decoded, so a consumer that showed `Relics` / `Backgrounds` from `otherKinds` must read the new fields instead. Verified live (11.95.0) on the Winter Titan Event (`soloTypeId` 4): rewards 20 / 40 / 60 pay relic types 84 / 85 / 87 at rank 2 / 3 / 4, reward 51 pays background 5. |
 | 51 | v1.65.3 | 2026-11-30 | **`account.name` is never empty: a new account with no nickname yet sends `"Player <accountId>"`**, the label the game shows in its place (the game stores no name until the player picks one; seen on a level-2 account). Until now the uploader refused to upload such an account at all, so no consumer has stored one. When the player picks a name, the next upload carries it. Consumers that show `account.name` need no change. A consumer that wants to tell the stand-in from a chosen name compares it with `"Player " + accountId`. Same release: the resources read no longer needs resource 5 to recognise the balances table, which a new account does not have yet. Before this, such an account read its resources from a stale table. |
