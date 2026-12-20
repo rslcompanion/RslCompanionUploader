@@ -3,7 +3,8 @@
 #
 # Trigger:
 #   - Automatically when a draft or pre-release is marked as a full public release.
-#   - Manually via workflow_dispatch for any existing release tag.
+#   - Via workflow_call from promote-release.yml.
+#   - Manually via workflow_dispatch for any existing release tag (including drafts).
 #
 # Required repository secret:
 #   VIRUSTOTAL_API_KEY — VirusTotal API v3 key (free tier works: 4 req/min, 500 req/day).
@@ -13,6 +14,12 @@ name: VirusTotal scan
 on:
   release:
     types: [released]
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag to scan (e.g. v1.73.0)"
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       tag:
@@ -24,7 +31,7 @@ permissions:
 
 jobs:
   virustotal:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event.release.prerelease == false }}
     runs-on: ubuntu-latest
 
     steps:
@@ -48,7 +55,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$EVENT_NAME" = "workflow_call" ]; then
             TAG="$INPUT_TAG"
           else
             TAG="$RELEASE_TAG"

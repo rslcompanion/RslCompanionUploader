@@ -346,7 +346,7 @@ jobs:
             installer/dist/*.sha256
             installer/dist/*.cer
           body: |
-            ${{ steps.ver.outputs.draft == 'true' && '> **Draft build (not yet released).** Hidden from all users (prod and dev). Test this installer first; when ready to release publicly, edit this draft, make sure **Set as the latest release** is checked (and **Set as a pre-release** is unchecked), then click **Publish release**. VirusTotal scanning runs automatically on publish.' || '' }}
+            ${{ steps.ver.outputs.draft == 'true' && '> **Draft build (not yet released).** Hidden from all users (prod and dev). Test this installer and optionally run **Actions → VirusTotal scan** against this tag first; when ready to release publicly, run **Actions → Promote release to prod** (with `confirm` checked) or click **Publish release** with **Set as the latest release** checked.' || '' }}
             ${{ steps.ver.outputs.draft == 'false' && steps.ver.outputs.prerelease == 'true' && '> **Dev build (pre-release).** Not offered to installed apps on the production channel and not served by get.rslcompanion.com. Installs signed in to a dev server are offered it automatically.' || '' }}
 
             **SHA-256 (installer):** `${{ steps.art.outputs.sha256 }}`

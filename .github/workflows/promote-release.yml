@@ -1,0 +1,71 @@
+# Explicitly promotes a tested draft release to production ("Latest") WITHOUT rebuilding.
+# Users receive the exact same installer bytes and SHA-256 you tested and whitelisted.
+#
+# Usage: Actions → Promote release to prod → Run workflow
+#   - tag:     draft release tag to publish (e.g. v1.73.0). Refuses labelled dev tags (e.g. -dev.1).
+#   - confirm: must be checked to publish to ALL users.
+
+name: Promote release to prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Draft release tag to publish as Latest (e.g. v1.73.0)"
+        required: true
+        type: string
+      confirm:
+        description: "Confirm publishing this exact build as Latest to ALL users"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate promotion inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRM" != "true" ]; then
+            echo "::error::Promotion cancelled — check 'confirm' to explicitly publish $TAG to all users."
+            exit 1
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Refusing to promote '$TAG' — only plain vX.Y.Z tags may be promoted to prod."
+            exit 1
+          fi
+          gh release view "$TAG" --repo "${{ github.repository }}" --json tagName,isDraft,isPrerelease > release.json
+          echo "Verified release exists:"
+          cat release.json
+
+      - name: Publish release as Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" \
+            --repo "${{ github.repository }}" \
+            --draft=false \
+            --prerelease=false \
+            --latest
+          echo "Published $TAG as Latest (no rebuild — exact tested binary promoted)."
+
+  # GitHub does not fire on:release workflows for changes made with GITHUB_TOKEN,
+  # so call publish-virustotal.yml directly to scan (or skip if already scanned) and update notes.
+  virustotal:
+    needs: promote
+    uses: ./.github/workflows/publish-virustotal.yml
+    permissions:
+      contents: write
+    with:
+      tag: ${{ inputs.tag }}
+    secrets: inherit
