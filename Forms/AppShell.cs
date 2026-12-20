@@ -727,6 +727,7 @@ public sealed class AppShell : Panel
   .tile.identified .avatar { background:var(--card); color:var(--ok); }
   /* min-width:0 lets a long name wrap inside the tile instead of widening it. */
   .tile .who { min-width:0; }
+  .tile .name-row { display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; }
   .tile .name { font-size:15px; font-weight:600; word-break:break-word; }
   .tile.identified .name { color:var(--ok); }
   .tile .clan { font-size:12px; color:var(--sub); word-break:break-word; margin-top:2px; }
@@ -741,15 +742,19 @@ public sealed class AppShell : Panel
   /* Last-synced on the left, the Remove link on the right. Remove is deliberately quiet: it deletes
      data from the site, so it is a small link that asks first, never a button beside Update. */
   .tile .foot { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-top:8px; }
-  .tile .foot-links { display:inline-flex; align-items:baseline; gap:10px; margin-left:auto; flex:none; }
-  .tile .foot-link { padding:0; border:none; background:none; color:var(--mut); font-family:inherit;
-                     font-size:11px; font-weight:600; cursor:pointer; white-space:nowrap; }
-  .tile .foot-link:hover:not(:disabled) { color:var(--accent); text-decoration:underline; }
-  .tile .foot-link:disabled { opacity:.55; cursor:default; }
-  .tile .alias-badge { display:inline-block; margin-left:5px; padding:1px 6px; border-radius:999px;
+  .tile .alias-btn { display:inline-flex; align-items:center; gap:4px; padding:1px 7px; border-radius:999px;
+                     border:1px solid var(--line); background:var(--panel); color:var(--sub);
+                     font-family:inherit; font-size:10.5px; font-weight:600; line-height:1.4;
+                     cursor:pointer; white-space:nowrap; transition:border-color .12s, color .12s, background .12s; }
+  .tile .alias-btn svg { width:10px; height:10px; flex:none; }
+  .tile .alias-btn:hover:not(:disabled) { border-color:var(--accent); color:var(--accent); background:var(--accentbg); }
+  .tile .alias-btn.on { border-color:transparent; background:var(--accentbg); color:var(--accent); }
+  .tile .alias-btn.on:hover:not(:disabled) { border-color:var(--accent); filter:brightness(1.06); }
+  .tile .alias-btn:disabled { opacity:.55; cursor:default; }
+  .tile .alias-badge { display:inline-block; padding:1px 6px; border-radius:999px;
                        background:var(--accentbg); color:var(--accent); font-size:10px; font-weight:700;
-                       letter-spacing:.02em; vertical-align:middle; }
-  .tile .remove { padding:0; border:none; background:none; color:var(--mut); font-family:inherit;
+                       letter-spacing:.02em; }
+  .tile .remove { margin-left:auto; padding:0; border:none; background:none; color:var(--mut); font-family:inherit;
                   font-size:11px; font-weight:600; cursor:pointer; white-space:nowrap; }
   .tile .remove:hover:not(:disabled) { color:var(--bad); text-decoration:underline; }
   .tile .remove:disabled { opacity:.55; cursor:default; }
@@ -1224,22 +1229,23 @@ public sealed class AppShell : Panel
       el.className = 'tile'
         + (a.userId === state.identifiedUserId ? ' identified' : '')
         + (sel && sel.kind === 'update' && a.userId === sel.userId ? ' selected' : '');
-      var nameHtml = esc(a.name) + (a.isAliased ? "" <span class='alias-badge' title='Custom privacy alias is active'>Alias</span>"" : '');
-      var html = ""<div class='head'><div class='avatar'>"" + esc(initials(a.name)) + ""</div><div class='who'><div class='name'>"" + nameHtml + ""</div>"";
+      var aliasIcon = ""<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M12 20h9'/><path d='M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z'/></svg>"";
+      var aliasControl = a.sharedWithMe
+        ? (a.isAliased ? ""<span class='alias-badge' title='Custom privacy alias is active'>Alias</span>"" : '')
+        : (""<button type='button' class='alias-btn"" + (a.isAliased ? ' on' : '') + ""' data-alias='"" + a.userId + ""'""
+          + (state.busy ? ' disabled' : '') + "" title='""
+          + (a.isAliased ? 'Privacy alias is active — click to edit or turn off' : 'Set a privacy alias for this account')
+          + ""'>"" + aliasIcon + (a.isAliased ? 'Alias' : 'Set alias') + ""</button>"");
+      var html = ""<div class='head'><div class='avatar'>"" + esc(initials(a.name)) + ""</div><div class='who'><div class='name-row'><span class='name'>"" + esc(a.name) + ""</span>"" + aliasControl + ""</div>"";
       html += a.clanName ? (""<div class='clan'>"" + esc(a.clanName) + ""</div>"") : '';
       html += tileSharing(a) + ""</div>"";
       html += ""</div>"" + tileMeta(a);
       html += ""<div class='foot'>"";
       if (a.lastSync) html += ""<div class='synced' data-sync='"" + esc(a.lastSync) + ""'>Last synced "" + esc(syncLabel(a.lastSync)) + ""</div>"";
-      html += ""<div class='foot-links'>"";
-      if (!a.sharedWithMe) {
-        html += ""<button type='button' class='foot-link' data-alias='"" + a.userId + ""'""
-          + (state.busy ? ' disabled' : '') + "" title='Edit privacy alias for this account'>Edit alias</button>"";
-      }
       html += ""<button type='button' class='remove' data-remove='"" + a.userId + ""'""
         + (state.busy ? ' disabled' : '') + "" title='""
         + (a.sharedWithMe ? 'Remove this shared account from your list. Its owner&#39;s data is not touched.' : 'Delete this account&#39;s data from RSL Companion')
-        + ""'>"" + (a.sharedWithMe ? 'Unlink' : 'Remove') + ""</button></div></div>"";
+        + ""'>"" + (a.sharedWithMe ? 'Unlink' : 'Remove') + ""</button></div>"";
       if (sel && sel.kind === 'update' && a.userId === sel.userId) html += tileActions('update');
       el.innerHTML = html;
       grid.appendChild(el);
