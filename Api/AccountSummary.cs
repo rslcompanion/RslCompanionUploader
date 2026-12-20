@@ -18,6 +18,10 @@ public sealed class AccountSummary
     [JsonPropertyName("userId")] public int UserId { get; set; }
 
     [JsonPropertyName("name")] public string? Name { get; set; }
+
+    /// <summary>True when <see cref="Name"/> is a user-chosen privacy alias rather than the in-game name.</summary>
+    [JsonPropertyName("isAliased")] public bool IsAliased { get; set; }
+
     [JsonPropertyName("clanName")] public string? ClanName { get; set; }
     [JsonPropertyName("heroCount")] public int HeroCount { get; set; }
 

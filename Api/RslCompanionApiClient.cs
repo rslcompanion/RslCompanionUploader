@@ -170,6 +170,65 @@ public sealed class RslCompanionApiClient
     }
 
     /// <summary>
+    /// Sets or updates the private display alias for an owned game account
+    /// (<c>PUT /api/accounts/{id}/name-privacy</c>). The server stores the alias, rewrites active
+    /// snapshots, shares and feedback, and deletes older backups carrying the original name.
+    /// </summary>
+    public async Task<UploadResult> SetAccountAliasAsync(int userId, string alias, CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = await BuildRequestAsync(HttpMethod.Put, $"/api/accounts/{userId}/name-privacy", ct);
+            req.Content = JsonContent.Create(new { alias });
+            using var resp = await _http.SendAsync(req, ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (resp.IsSuccessStatusCode)
+                return UploadResult.Ok(ServerMessage(body) ?? $"Account alias updated to \"{alias}\".",
+                    $"{(int)resp.StatusCode} {resp.ReasonPhrase}: {Trim(body)}");
+
+            if (resp.StatusCode == HttpStatusCode.NotFound)
+                return UploadResult.Fail("Account aliases aren't available on this server yet.",
+                    $"{(int)resp.StatusCode} {resp.ReasonPhrase}: {Trim(body)}");
+
+            return UploadResult.Fail(ServerMessage(body) ?? "RSL Companion couldn't save that alias right now.",
+                $"{(int)resp.StatusCode} {resp.ReasonPhrase}: {Trim(body)}");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return UploadResult.Fail("Couldn't reach RSL Companion to save that alias.", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Turns off private-name substitution for an owned game account
+    /// (<c>DELETE /api/accounts/{id}/name-privacy</c>). The displayed name stays until the next
+    /// upload restores the original in-game name.
+    /// </summary>
+    public async Task<UploadResult> ClearAccountAliasAsync(int userId, CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = await BuildRequestAsync(HttpMethod.Delete, $"/api/accounts/{userId}/name-privacy", ct);
+            using var resp = await _http.SendAsync(req, ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (resp.IsSuccessStatusCode)
+                return UploadResult.Ok(ServerMessage(body) ?? "Account alias turned off — the next upload restores the in-game name.",
+                    $"{(int)resp.StatusCode} {resp.ReasonPhrase}: {Trim(body)}");
+
+            if (resp.StatusCode == HttpStatusCode.NotFound)
+                return UploadResult.Fail("Account aliases aren't available on this server yet.",
+                    $"{(int)resp.StatusCode} {resp.ReasonPhrase}: {Trim(body)}");
+
+            return UploadResult.Fail(ServerMessage(body) ?? "RSL Companion couldn't turn off that alias right now.",
+                $"{(int)resp.StatusCode} {resp.ReasonPhrase}: {Trim(body)}");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return UploadResult.Fail("Couldn't reach RSL Companion to turn off that alias.", ex.Message);
+        }
+    }
+
+    /// <summary>
     /// Sharing settings for every account the signed-in user owns, keyed by in-game id. Null when the
     /// server can't say — an anonymous session (sharing is registered-users-only, 403), a server that
     /// predates sharing, or no network — so the caller shows no sharing state rather than "not shared".

@@ -104,6 +104,18 @@ public sealed class AppShell : Panel
     /// </summary>
     public event Action<int>? RemoveAccountRequested;
 
+    /// <summary>
+    /// Raised when the Edit alias dialog saves a custom privacy name for an owned account tile.
+    /// Answer with <see cref="SetAliasResult"/> — the dialog stays open until it hears back.
+    /// </summary>
+    public event Action<int, string>? AliasSaveRequested;
+
+    /// <summary>
+    /// Raised when the Edit alias dialog turns off the privacy alias for an owned account tile.
+    /// Answer with <see cref="SetAliasResult"/> — the dialog stays open until it hears back.
+    /// </summary>
+    public event Action<int>? AliasClearRequested;
+
     /// <summary>Raised with the new value when the activity console's "Details" toggle is clicked.</summary>
     public event Action<bool>? LogDetailChanged;
 
@@ -368,6 +380,15 @@ public sealed class AppShell : Panel
         if (_ready && _web.CoreWebView2 is not null) Post(new { type = "feedbackResult", ok, message });
     }
 
+    /// <summary>
+    /// Answers an <see cref="AliasSaveRequested"/> or <see cref="AliasClearRequested"/>: on success
+    /// the dialog closes; on failure it stays open and shows <paramref name="message"/>.
+    /// </summary>
+    public void SetAliasResult(bool ok, string message)
+    {
+        if (_ready && _web.CoreWebView2 is not null) Post(new { type = "aliasResult", ok, message });
+    }
+
     private void PushState()
     {
         if (!_ready || _web.CoreWebView2 is null) return;
@@ -443,6 +464,13 @@ public sealed class AppShell : Panel
                 case "removeAccount" when root.TryGetProperty("userId", out var ru) && ru.TryGetInt32(out var removeId):
                     RemoveAccountRequested?.Invoke(removeId);
                     break;
+                case "saveAlias" when root.TryGetProperty("userId", out var su) && su.TryGetInt32(out var saveId)
+                                      && root.TryGetProperty("alias", out var sa) && sa.GetString() is string aliasText:
+                    AliasSaveRequested?.Invoke(saveId, aliasText);
+                    break;
+                case "clearAlias" when root.TryGetProperty("userId", out var cu) && cu.TryGetInt32(out var clearId):
+                    AliasClearRequested?.Invoke(clearId);
+                    break;
             }
         }
         catch
@@ -469,7 +497,8 @@ public sealed class AppShell : Panel
         [property: JsonPropertyName("lastSync")] string? LastSyncIso = null,
         [property: JsonPropertyName("accessoryCount")] int? AccessoryCount = null,
         [property: JsonPropertyName("sharing")] Sharing? Sharing = null,
-        [property: JsonPropertyName("sharedWithMe")] bool SharedWithMe = false);
+        [property: JsonPropertyName("sharedWithMe")] bool SharedWithMe = false,
+        [property: JsonPropertyName("isAliased")] bool IsAliased = false);
 
     /// <summary>
     /// The account's sharing state, drawn as a Shared / Not shared switch that opens the site's
@@ -712,7 +741,15 @@ public sealed class AppShell : Panel
   /* Last-synced on the left, the Remove link on the right. Remove is deliberately quiet: it deletes
      data from the site, so it is a small link that asks first, never a button beside Update. */
   .tile .foot { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-top:8px; }
-  .tile .remove { margin-left:auto; padding:0; border:none; background:none; color:var(--mut); font-family:inherit;
+  .tile .foot-links { display:inline-flex; align-items:baseline; gap:10px; margin-left:auto; flex:none; }
+  .tile .foot-link { padding:0; border:none; background:none; color:var(--mut); font-family:inherit;
+                     font-size:11px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .tile .foot-link:hover:not(:disabled) { color:var(--accent); text-decoration:underline; }
+  .tile .foot-link:disabled { opacity:.55; cursor:default; }
+  .tile .alias-badge { display:inline-block; margin-left:5px; padding:1px 6px; border-radius:999px;
+                       background:var(--accentbg); color:var(--accent); font-size:10px; font-weight:700;
+                       letter-spacing:.02em; vertical-align:middle; }
+  .tile .remove { padding:0; border:none; background:none; color:var(--mut); font-family:inherit;
                   font-size:11px; font-weight:600; cursor:pointer; white-space:nowrap; }
   .tile .remove:hover:not(:disabled) { color:var(--bad); text-decoration:underline; }
   .tile .remove:disabled { opacity:.55; cursor:default; }
@@ -801,6 +838,31 @@ public sealed class AppShell : Panel
   #fbCancel { border:1px solid var(--line); background:none; color:var(--fg); }
   #fbSend { border:none; background:var(--accent); color:#fff; }
   #fbSend:disabled { opacity:.55; cursor:default; }
+
+  /* Edit alias dialog (same shape as #fbOverlay). */
+  #aliasOverlay { display:none; position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.45);
+                  align-items:center; justify-content:center; padding:16px; }
+  #aliasOverlay.open { display:flex; }
+  #aliasCard { width:100%; max-width:440px; background:var(--card); border:1px solid var(--line); border-radius:14px;
+               box-shadow:0 16px 40px rgba(0,0,0,.3); padding:18px; display:flex; flex-direction:column; gap:12px; }
+  #aliasCard h2 { margin:0; font-size:16px; }
+  #aliasCard .sub { font-size:12px; color:var(--sub); line-height:1.5; margin-top:-6px; }
+  #aliasCard label { display:block; font-size:12px; font-weight:600; color:var(--fg); margin-bottom:5px; }
+  #aliasInput { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px;
+                background:var(--bg); color:var(--fg); font-family:inherit; font-size:13px; }
+  #aliasInput:disabled { opacity:.6; }
+  #aliasCard .row { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11.5px; color:var(--mut); }
+  #aliasNote { display:none; padding:8px 10px; border-radius:8px; border:1px solid var(--line);
+               background:var(--panel); font-size:11.5px; line-height:1.45; color:var(--sub); }
+  #aliasNote b { color:var(--fg); }
+  #aliasErr { display:none; font-size:12px; font-weight:600; color:var(--bad); }
+  #aliasCard .btns { display:flex; justify-content:flex-end; gap:8px; }
+  #aliasCard .btns #aliasClear { display:none; margin-right:auto; border:1px solid var(--line); background:none; color:var(--sub); }
+  #aliasCard .btns #aliasClear:hover:not(:disabled) { color:var(--fg); }
+  #aliasCard .btns button { padding:8px 14px; border-radius:8px; font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+  #aliasCancel { border:1px solid var(--line); background:none; color:var(--fg); }
+  #aliasSave { border:none; background:var(--accent); color:#fff; }
+  #aliasSave:disabled, #aliasClear:disabled, #aliasCancel:disabled { opacity:.55; cursor:default; }
 
   #console { flex:none; border-top:1px solid var(--line); background:var(--panel); }
   #consoleHdr { display:flex; align-items:center; gap:8px; padding:8px 16px; cursor:pointer;
@@ -893,6 +955,28 @@ public sealed class AppShell : Panel
       </div>
       <div id='fbErr'></div>
       <div class='btns'><button id='copyLog' type='button' title='Copy the activity from your last run to the clipboard, to paste into Discord or an email'>Copy log</button><button id='fbCancel' type='button'>Cancel</button><button id='fbSend' type='button'>Send</button></div>
+    </div>
+  </div>
+
+  <div id='aliasOverlay'>
+    <div id='aliasCard' role='dialog' aria-modal='true' aria-labelledby='aliasTitle'>
+      <h2 id='aliasTitle'>Edit account alias</h2>
+      <div id='aliasSub' class='sub'></div>
+      <div>
+        <label for='aliasInput'>Custom display name (alias)</label>
+        <input id='aliasInput' type='text' maxlength='32' autocomplete='off' placeholder='e.g. Main Account, Alt #2…' />
+      </div>
+      <div class='row'>
+        <span>Replaces the real Raid name on RSL Companion and removes older backups holding it.</span>
+        <span id='aliasCount'>0 / 32</span>
+      </div>
+      <div id='aliasNote'><b>Turning off alias:</b> the current custom name stays visible until the next <b>Update user data</b> restores the original Raid account name.</div>
+      <div id='aliasErr'></div>
+      <div class='btns'>
+        <button id='aliasClear' type='button'>Turn off alias</button>
+        <button id='aliasCancel' type='button'>Cancel</button>
+        <button id='aliasSave' type='button'>Save alias</button>
+      </div>
     </div>
   </div>
 
@@ -1140,16 +1224,22 @@ public sealed class AppShell : Panel
       el.className = 'tile'
         + (a.userId === state.identifiedUserId ? ' identified' : '')
         + (sel && sel.kind === 'update' && a.userId === sel.userId ? ' selected' : '');
-      var html = ""<div class='head'><div class='avatar'>"" + esc(initials(a.name)) + ""</div><div class='who'><div class='name'>"" + esc(a.name) + ""</div>"";
+      var nameHtml = esc(a.name) + (a.isAliased ? "" <span class='alias-badge' title='Custom privacy alias is active'>Alias</span>"" : '');
+      var html = ""<div class='head'><div class='avatar'>"" + esc(initials(a.name)) + ""</div><div class='who'><div class='name'>"" + nameHtml + ""</div>"";
       html += a.clanName ? (""<div class='clan'>"" + esc(a.clanName) + ""</div>"") : '';
       html += tileSharing(a) + ""</div>"";
       html += ""</div>"" + tileMeta(a);
       html += ""<div class='foot'>"";
       if (a.lastSync) html += ""<div class='synced' data-sync='"" + esc(a.lastSync) + ""'>Last synced "" + esc(syncLabel(a.lastSync)) + ""</div>"";
+      html += ""<div class='foot-links'>"";
+      if (!a.sharedWithMe) {
+        html += ""<button type='button' class='foot-link' data-alias='"" + a.userId + ""'""
+          + (state.busy ? ' disabled' : '') + "" title='Edit privacy alias for this account'>Edit alias</button>"";
+      }
       html += ""<button type='button' class='remove' data-remove='"" + a.userId + ""'""
         + (state.busy ? ' disabled' : '') + "" title='""
         + (a.sharedWithMe ? 'Remove this shared account from your list. Its owner&#39;s data is not touched.' : 'Delete this account&#39;s data from RSL Companion')
-        + ""'>"" + (a.sharedWithMe ? 'Unlink' : 'Remove') + ""</button></div>"";
+        + ""'>"" + (a.sharedWithMe ? 'Unlink' : 'Remove') + ""</button></div></div>"";
       if (sel && sel.kind === 'update' && a.userId === sel.userId) html += tileActions('update');
       el.innerHTML = html;
       grid.appendChild(el);
@@ -1192,7 +1282,7 @@ public sealed class AppShell : Panel
     var fb = $('feedbackBtn');
     fb.disabled = !state.signedIn;
     fb.title = state.signedIn ? '' : 'Sign in to send feedback';
-    if (!state.signedIn) { fbSending = false; $('fbOverlay').classList.remove('open'); }
+    if (!state.signedIn) { fbSending = false; $('fbOverlay').classList.remove('open'); aliasSaving = false; aliasUserId = null; $('aliasOverlay').classList.remove('open'); }
     renderTopbar();
     renderBanners();
     if (!state.signedIn) {
@@ -1294,6 +1384,65 @@ public sealed class AppShell : Panel
     fbUpdate();
   }
 
+  // ── Edit alias dialog ──
+  var aliasUserId = null, aliasIsAliased = false, aliasSaving = false;
+  function aliasErr(msg) { var e = $('aliasErr'); e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; }
+  function aliasUpdate() {
+    var val = $('aliasInput').value;
+    var trimmed = val.trim();
+    $('aliasCount').textContent = val.length + ' / 32';
+    $('aliasInput').disabled = aliasSaving;
+    $('aliasCancel').disabled = aliasSaving;
+    $('aliasClear').disabled = aliasSaving;
+    $('aliasClear').style.display = aliasIsAliased ? 'inline-block' : 'none';
+    $('aliasNote').style.display = aliasIsAliased ? 'block' : 'none';
+    $('aliasSave').disabled = aliasSaving || trimmed.length === 0 || trimmed.length > 32;
+    $('aliasSave').textContent = aliasSaving ? 'Saving…' : 'Save alias';
+  }
+  function openAlias(userId) {
+    if (!state.signedIn || state.busy) return;
+    var acc = (state.accounts || []).filter(function(x){ return x.userId === userId && !x.sharedWithMe; })[0];
+    if (!acc) return;
+    aliasUserId = acc.userId;
+    aliasIsAliased = !!acc.isAliased;
+    aliasSaving = false;
+    aliasErr('');
+    $('aliasSub').textContent = 'Account #' + acc.userId + ' — currently shown as ' + acc.name + (acc.isAliased ? ' (Alias).' : '.');
+    $('aliasInput').value = acc.isAliased ? acc.name : '';
+    aliasUpdate();
+    $('aliasOverlay').classList.add('open');
+    $('aliasInput').focus();
+    $('aliasInput').select();
+  }
+  function closeAlias() { if (aliasSaving) return; $('aliasOverlay').classList.remove('open'); }
+  function submitAlias() {
+    var alias = $('aliasInput').value.trim();
+    if (aliasSaving || aliasUserId === null || alias.length === 0 || alias.length > 32) return;
+    aliasSaving = true; aliasErr(''); aliasUpdate();
+    window.chrome.webview.postMessage({ type:'saveAlias', userId: aliasUserId, alias: alias });
+  }
+  $('aliasInput').oninput = aliasUpdate;
+  $('aliasInput').onkeydown = function(e){ if (e.key === 'Enter') { e.preventDefault(); submitAlias(); } };
+  $('aliasSave').onclick = submitAlias;
+  $('aliasClear').onclick = function(){
+    if (aliasSaving || aliasUserId === null || !aliasIsAliased) return;
+    aliasSaving = true; aliasErr(''); aliasUpdate();
+    window.chrome.webview.postMessage({ type:'clearAlias', userId: aliasUserId });
+  };
+  $('aliasCancel').onclick = closeAlias;
+  $('aliasOverlay').onclick = function(e){ if (e.target === $('aliasOverlay')) closeAlias(); };
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && $('aliasOverlay').classList.contains('open')) closeAlias(); });
+  function aliasResult(m) {
+    aliasSaving = false;
+    if (m.ok) {
+      aliasUserId = null;
+      $('aliasOverlay').classList.remove('open');
+    } else {
+      aliasErr(m.message);
+    }
+    aliasUpdate();
+  }
+
   $('signin').onclick = function(){ window.chrome.webview.postMessage({ type:'signIn' }); };
   $('openSite').onclick = function(){
     if (state.frontendUrl) window.chrome.webview.postMessage({ type:'openUrl', url: state.frontendUrl });
@@ -1304,6 +1453,7 @@ public sealed class AppShell : Panel
     var btn = e.target && e.target.closest ? e.target.closest('button') : null;
     if (!btn || btn.disabled) return;
     if (btn.id === 'btnData') window.chrome.webview.postMessage({ type:'export' });
+    else if (btn.dataset.alias) openAlias(+btn.dataset.alias);
     else if (btn.dataset.remove) window.chrome.webview.postMessage({ type:'removeAccount', userId: +btn.dataset.remove });
   });
 
@@ -1365,6 +1515,7 @@ public sealed class AppShell : Panel
     else if (m.type === 'purgeDetail') { logLines = logLines.filter(function(l){ return !l.detail; }); renderLog(); }
     else if (m.type === 'copyResult') showCopyResult(m.text);
     else if (m.type === 'feedbackResult') feedbackResult(m);
+    else if (m.type === 'aliasResult') aliasResult(m);
     else if (m.type === 'log') { logLines.push({ line:m.line, detail:!!m.detail }); if (logLines.length > 1000) logLines.shift(); renderLog(); }
   });
   render();

@@ -182,6 +182,8 @@ public sealed partial class MainForm : Form
         // Deferred like sign-in: the confirmation is a modal TaskDialog, and opening one inside the
         // WebView2 message callback crashes the host.
         _shell.RemoveAccountRequested += id => BeginInvoke(async () => await RemoveAccountAsync(id));
+        _shell.AliasSaveRequested += (id, alias) => BeginInvoke(async () => await SaveAliasAsync(id, alias));
+        _shell.AliasClearRequested += id => BeginInvoke(async () => await ClearAliasAsync(id));
         // Backs the page's "Open RSL Companion" button, which posts back openUrl with this value. Not a
         // constant: it names the account being played, so it is re-pushed whenever that changes.
         RefreshSiteUrl();
@@ -1766,7 +1768,7 @@ public sealed partial class MainForm : Form
             _shell.SetAccounts(_loadedAccounts
                 .Select(a => new AppShell.Tile(a.UserId, a.Name ?? $"Account {a.UserId}", a.ClanName,
                     a.HeroCount, a.ArtifactCount, LastSyncInstant(a.LastSyncDate), a.AccessoryCount,
-                    a.Shared ? null : SharingFor(a.UserId), a.Shared))
+                    a.Shared ? null : SharingFor(a.UserId), a.Shared, a.IsAliased))
                 .ToList());
 
             if (silent)
@@ -1874,6 +1876,92 @@ public sealed partial class MainForm : Form
             ? (shared ? $"Unlinked {name}. Its owner's data is unchanged." : $"Deleted {name} from RSL Companion.")
             : result.Message);
         if (result.Detail is not null) Log(result.Detail, detail: true);
+        if (result.Success) await LoadAccountsAsync();
+    }
+
+    private async Task SaveAliasAsync(int userId, string rawAlias)
+    {
+        if (!_api.IsAuthenticated)
+        {
+            _shell.SetAliasResult(false, "Sign in before changing an account alias.");
+            return;
+        }
+        if (_busy)
+        {
+            _shell.SetAliasResult(false, "Another action is still running.");
+            return;
+        }
+        var account = _loadedAccounts.FirstOrDefault(a => a.UserId == userId);
+        if (account is null || account.Shared)
+        {
+            _shell.SetAliasResult(false, "Only your own accounts can have an alias.");
+            return;
+        }
+
+        var alias = (rawAlias ?? string.Empty).Trim();
+        if (alias.Length == 0)
+        {
+            _shell.SetAliasResult(false, "Enter the name to show for this account.");
+            return;
+        }
+        if (alias.Length > 32)
+        {
+            _shell.SetAliasResult(false, "Keep the alias to 32 characters or fewer.");
+            return;
+        }
+
+        SetBusy(true, "alias");
+        UploadResult result;
+        try
+        {
+            Log($"Updating alias for account #{userId}…");
+            result = await _api.SetAccountAliasAsync(userId, alias);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+
+        Log(result.Message);
+        if (result.Detail is not null) Log(result.Detail, detail: true);
+        _shell.SetAliasResult(result.Success, result.Message);
+        if (result.Success) await LoadAccountsAsync();
+    }
+
+    private async Task ClearAliasAsync(int userId)
+    {
+        if (!_api.IsAuthenticated)
+        {
+            _shell.SetAliasResult(false, "Sign in before changing an account alias.");
+            return;
+        }
+        if (_busy)
+        {
+            _shell.SetAliasResult(false, "Another action is still running.");
+            return;
+        }
+        var account = _loadedAccounts.FirstOrDefault(a => a.UserId == userId);
+        if (account is null || account.Shared)
+        {
+            _shell.SetAliasResult(false, "Only your own accounts can have an alias.");
+            return;
+        }
+
+        SetBusy(true, "alias");
+        UploadResult result;
+        try
+        {
+            Log($"Turning off alias for account #{userId}…");
+            result = await _api.ClearAccountAliasAsync(userId);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+
+        Log(result.Message);
+        if (result.Detail is not null) Log(result.Detail, detail: true);
+        _shell.SetAliasResult(result.Success, result.Message);
         if (result.Success) await LoadAccountsAsync();
     }
 
