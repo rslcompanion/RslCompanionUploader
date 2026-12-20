@@ -1,0 +1,172 @@
+# Uploads the published installer to VirusTotal and adds the detection report link
+# to the GitHub Release notes.
+#
+# Trigger:
+#   - Automatically when a draft or pre-release is marked as a full public release.
+#   - Manually via workflow_dispatch for any existing release tag.
+#
+# Required repository secret:
+#   VIRUSTOTAL_API_KEY — VirusTotal API v3 key (free tier works: 4 req/min, 500 req/day).
+
+name: VirusTotal scan
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to scan (e.g. v1.73.0)"
+        required: true
+
+permissions:
+  contents: write # update the release body with the VirusTotal link
+
+jobs:
+  virustotal:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check VirusTotal API key
+        id: vtcfg
+        env:
+          VT_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          if [ -z "$VT_KEY" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::VIRUSTOTAL_API_KEY secret is not configured — skipping VirusTotal upload."
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve release tag
+        if: steps.vtcfg.outputs.enabled == 'true'
+        id: rel
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$RELEASE_TAG"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $TAG (version $VERSION)"
+
+      - name: Download installer asset
+        if: steps.vtcfg.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
+          VERSION: ${{ steps.rel.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ASSET="RslCompanionAccountDataExtractor-Setup-${VERSION}.exe"
+          gh release download "$TAG" --repo "${{ github.repository }}" --pattern "$ASSET" --dir dist
+          FILE="dist/$ASSET"
+          SHA256="$(sha256sum "$FILE" | awk '{print $1}')"
+          SIZE="$(stat -c%s "$FILE")"
+          echo "file=$FILE" >> "$GITHUB_ENV"
+          echo "sha256=$SHA256" >> "$GITHUB_ENV"
+          echo "size=$SIZE" >> "$GITHUB_ENV"
+          echo "Downloaded $ASSET ($SIZE bytes, SHA-256: $SHA256)"
+
+      - name: Submit installer to VirusTotal
+        if: steps.vtcfg.outputs.enabled == 'true'
+        env:
+          VT_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          set -euo pipefail
+          VT_URL="https://www.virustotal.com/gui/file/${sha256}/detection"
+          echo "vt_url=$VT_URL" >> "$GITHUB_ENV"
+
+          # Skip re-upload if VirusTotal already has this exact file hash.
+          STATUS="$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "x-apikey: ${VT_KEY}" \
+            "https://www.virustotal.com/api/v3/files/${sha256}")"
+
+          if [ "$STATUS" = "200" ]; then
+            echo "File already exists on VirusTotal — skipping upload."
+          elif [ "$STATUS" = "404" ]; then
+            # VirusTotal direct upload limit is 32 MiB (33554432 bytes).
+            # Larger files (up to 650 MiB) require an ephemeral upload URL first.
+            if [ "$size" -gt 33554432 ]; then
+              echo "File exceeds 32 MiB; requesting large-file upload URL..."
+              UPLOAD_URL="$(curl -fsSL \
+                -H "x-apikey: ${VT_KEY}" \
+                -H "accept: application/json" \
+                "https://www.virustotal.com/api/v3/files/upload_url" | jq -r '.data')"
+              if [ -z "$UPLOAD_URL" ] || [ "$UPLOAD_URL" = "null" ]; then
+                echo "::error::Failed to obtain VirusTotal upload URL."
+                exit 1
+              fi
+            else
+              UPLOAD_URL="https://www.virustotal.com/api/v3/files"
+            fi
+
+            echo "Uploading $file to VirusTotal..."
+            HTTP_CODE="$(curl -sS -o vt-response.json -w "%{http_code}" \
+              -X POST "$UPLOAD_URL" \
+              -H "x-apikey: ${VT_KEY}" \
+              -H "accept: application/json" \
+              -F "file=@${file}")"
+            if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+              echo "::error::VirusTotal upload failed with HTTP $HTTP_CODE"
+              cat vt-response.json || true
+              exit 1
+            fi
+            echo "Uploaded successfully (HTTP $HTTP_CODE). Analysis is now queued on VirusTotal."
+          else
+            echo "::error::Unexpected status checking VirusTotal for existing hash: HTTP $STATUS"
+            exit 1
+          fi
+
+          {
+            echo "### VirusTotal"
+            echo "- SHA-256: \`${sha256}\`"
+            echo "- Report: ${VT_URL}"
+            echo ""
+            echo "Note: initial analysis takes a few minutes to finish on VirusTotal."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update release notes with VirusTotal link
+        if: steps.vtcfg.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "${{ github.repository }}" --json body --jq '.body' > body.md
+
+          python3 -c '
+          import re, pathlib, os
+          p = pathlib.Path("body.md")
+          text = p.read_text()
+          # Remove the draft-only banner once the release is published.
+          text = re.sub(r"^> \*\*Draft build \(not yet released\)\.\*\*.*\n?", "", text, flags=re.MULTILINE)
+          vt_line = "**VirusTotal (installer):** " + os.environ["vt_url"]
+          if "**VirusTotal (installer):**" in text:
+              text = re.sub(r"\*\*VirusTotal \(installer\):\*\*.*", vt_line, text)
+          elif "**SHA-256 (MSIX):**" in text:
+              lines = text.splitlines()
+              out = []
+              inserted = False
+              for l in lines:
+                  out.append(l)
+                  if not inserted and l.startswith("**SHA-256 (MSIX):**"):
+                      out.append(vt_line)
+                      inserted = True
+              text = "\n".join(out) + "\n"
+          else:
+              text = text.rstrip("\n") + "\n\n" + vt_line + "\n"
+          p.write_text(text.lstrip("\n"))
+          '
+
+          gh release edit "$TAG" --repo "${{ github.repository }}" --notes-file body.md
+          echo "Updated release $TAG notes with VirusTotal link."

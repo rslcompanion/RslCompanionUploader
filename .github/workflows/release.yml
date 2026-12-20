@@ -6,13 +6,20 @@
 # The stable download URL (get.rslcompanion.com/RslCompanionAccountDataExtractor-Setup.exe)
 # should redirect to the versioned asset of the latest release.
 #
-# Two kinds of release:
-#   v1.2.0        production. Marked "latest": installed apps are offered it (UpdateChecker reads
-#                 /releases/latest) and get.rslcompanion.com serves it.
-#   v1.2.0-dev.1  a build for testing (e.g. against api-dev). Published as a GitHub *pre-release*
-#                 and never marked latest, so /releases/latest — and therefore every installed
-#                 app's update check and the get.rslcompanion.com redirect — never sees it. Install
-#                 it by hand from its release page. Any "-<label>" suffix works the same way.
+# Two release stages (nothing built here is automatically served to production users):
+#   1. Build (this workflow):
+#        v1.2.0        created as a GitHub *draft* (never "latest"). Hidden from both prod and dev
+#                      channels so you can test as many builds as you like before promoting one.
+#                      To release to all users, open the draft in GitHub Releases and click
+#                      "Publish release" (with "Set as the latest release" checked). That fires
+#                      publish-virustotal.yml automatically.
+#        v1.2.0-dev.1  published as a GitHub *pre-release* (never "latest"). Dev-channel installs
+#                      can update to it, while /releases/latest and get.rslcompanion.com never see
+#                      it. Any "-<label>" suffix works the same way.
+#   2. Promote (manual):
+#        Publish the draft release in GitHub UI (or run workflow_dispatch with release_type=draft,
+#        test it, then publish). publish-virustotal.yml uploads the installer to VirusTotal and
+#        adds the detection report link to the release notes.
 #   The numeric part (1.2.0) is what the exe, the installer and the MSIX are stamped with, since
 #   none of them accepts a label; the full name (1.2.0-dev.1) is the release, the asset names and
 #   what the app shows in its title bar and About box.
@@ -25,8 +32,15 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to build (e.g. 1.2.0, or 1.2.0-dev.1 for a pre-release users are not offered)"
+        description: "Version to build (e.g. 1.2.0 for a draft, or 1.2.0-dev.1 for a pre-release)"
         required: true
+      release_type:
+        description: "How to publish this build (never auto-promotes to latest)"
+        type: choice
+        options:
+          - draft
+          - prerelease
+        default: draft
 
 permissions:
   contents: write # create the GitHub Release
@@ -90,14 +104,27 @@ jobs:
             throw "Version '$v' is not in X.Y.Z or X.Y.Z-label form."
           }
           $numeric = $Matches[1]
-          $prerelease = if ($Matches[2]) { 'true' } else { 'false' }
+          $hasLabel = [bool]$Matches[2]
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            $mode = '${{ inputs.release_type }}'
+            if (-not $mode) { $mode = 'draft' }
+            $draft = if ($mode -eq 'draft') { 'true' } else { 'false' }
+            $prerelease = if ($mode -eq 'prerelease' -or $hasLabel) { 'true' } else { 'false' }
+          } elseif ($hasLabel) {
+            $draft = 'false'
+            $prerelease = 'true'
+          } else {
+            # Plain vX.Y.Z tags stay as drafts until the maintainer explicitly publishes them.
+            $draft = 'true'
+            $prerelease = 'false'
+          }
           "version=$v" >> $env:GITHUB_OUTPUT
           "numeric=$numeric" >> $env:GITHUB_OUTPUT
+          "draft=$draft" >> $env:GITHUB_OUTPUT
           "prerelease=$prerelease" >> $env:GITHUB_OUTPUT
-          # A pre-release must never become "latest": that is the whole mechanism keeping it away
-          # from installed apps and from get.rslcompanion.com.
-          "make_latest=$(if ($prerelease -eq 'true') { 'false' } else { 'true' })" >> $env:GITHUB_OUTPUT
-          Write-Host "Version $v (numeric $numeric, prerelease $prerelease)"
+          # Never mark latest automatically: promoting to users is an explicit manual action.
+          "make_latest=false" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $v (numeric $numeric, draft $draft, prerelease $prerelease, make_latest false)"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -307,6 +334,7 @@ jobs:
         with:
           tag_name: v${{ steps.ver.outputs.version }}
           name: v${{ steps.ver.outputs.version }}
+          draft: ${{ steps.ver.outputs.draft }}
           prerelease: ${{ steps.ver.outputs.prerelease }}
           make_latest: ${{ steps.ver.outputs.make_latest }}
           generate_release_notes: true
@@ -318,7 +346,8 @@ jobs:
             installer/dist/*.sha256
             installer/dist/*.cer
           body: |
-            ${{ steps.ver.outputs.prerelease == 'true' && '> **Dev build (pre-release).** Not offered to installed apps on the production channel and not served by get.rslcompanion.com. Installs signed in to a dev server are offered it automatically.' || '' }}
+            ${{ steps.ver.outputs.draft == 'true' && '> **Draft build (not yet released).** Hidden from all users (prod and dev). Test this installer first; when ready to release publicly, edit this draft, make sure **Set as the latest release** is checked (and **Set as a pre-release** is unchecked), then click **Publish release**. VirusTotal scanning runs automatically on publish.' || '' }}
+            ${{ steps.ver.outputs.draft == 'false' && steps.ver.outputs.prerelease == 'true' && '> **Dev build (pre-release).** Not offered to installed apps on the production channel and not served by get.rslcompanion.com. Installs signed in to a dev server are offered it automatically.' || '' }}
 
             **SHA-256 (installer):** `${{ steps.art.outputs.sha256 }}`
             **SHA-256 (MSIX):** `${{ steps.msixart.outputs.sha256 }}`
