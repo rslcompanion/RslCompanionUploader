@@ -1344,7 +1344,7 @@ public sealed partial class MainForm : Form
         (string kind, string text) = state switch
         {
             GameState.Connected =>
-                ("connected", $"Connected — {_liveName} (#{_liveUserId})"),
+                ("connected", "Connected"),
             GameState.Loading =>
                 ("loading", "Raid is running — waiting for game account data…"),
             GameState.Calibrating =>
@@ -1766,7 +1766,7 @@ public sealed partial class MainForm : Form
                 .ToList();
 
             _shell.SetAccounts(_loadedAccounts
-                .Select(a => new AppShell.Tile(a.UserId, a.Name ?? $"Account {a.UserId}", a.ClanName,
+                .Select(a => new AppShell.Tile(a.UserId, a.Name ?? $"Account {a.UserId}", "RslCompanion",
                     a.HeroCount, a.ArtifactCount, LastSyncInstant(a.LastSyncDate), a.AccessoryCount,
                     a.Shared ? null : SharingFor(a.UserId), a.Shared, a.IsAliased))
                 .ToList());
@@ -2065,7 +2065,7 @@ public sealed partial class MainForm : Form
         if (_sharing is null) return null;
         var url = $"{_api.Session?.Target.FrontendUrl ?? _config.FrontendUrl}/dashboard?account={userId}&sharing={userId}";
         return _sharing.GetValueOrDefault(userId) is { IsShared: true } s
-            ? new AppShell.Sharing(true, s.PublicLookup, s.ClanLookup ? s.ClanName ?? "" : null,
+            ? new AppShell.Sharing(true, s.PublicLookup, s.ClanLookup ? "RslCompanion" : null,
                 !string.IsNullOrEmpty(s.LinkToken), s.AllowEditing, s.ViewerCount, url)
             : new AppShell.Sharing(false, false, null, false, false, 0, url);
     }
